@@ -1,0 +1,348 @@
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::Duration;
+use chrono::Local;
+use regex::Regex;
+use reqwest::header::{HeaderMap, HeaderValue, ACCEPT_LANGUAGE, COOKIE, USER_AGENT};
+use serde_json::{json, Value};
+use tokio::sync::{mpsc, watch};
+use uuid::Uuid;
+
+use crate::emotes::{is_allowed_emote_url, tokenize_text_with_emotes, EmoteStore};
+use crate::types::{AppEvent, BadgeData, ChatMessage, EmoteData, MessageToken, Platform, StreamStatus};
+use crate::utils::hash_color;
+
+fn yt_headers() -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        USER_AGENT,
+        HeaderValue::from_static("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"),
+    );
+    headers.insert(ACCEPT_LANGUAGE, HeaderValue::from_static("en-US,en;q=0.9"));
+    headers.insert(
+        COOKIE,
+        HeaderValue::from_static("CONSENT=YES+cb.20210328-17-p0.en+FX+478;"),
+    );
+    headers
+}
+
+pub async fn run(
+    video_id: String,
+    stream_id: String,
+    tx: mpsc::UnboundedSender<AppEvent>,
+    mut cancel_rx: watch::Receiver<bool>,
+    ctx: egui::Context,
+    emotes: EmoteStore,
+) {
+    let _ = tx.send(AppEvent::Status {
+        stream_id: stream_id.clone(),
+        status: StreamStatus::Connecting,
+    });
+    ctx.request_repaint();
+
+    let client = match reqwest::Client::builder()
+        .default_headers(yt_headers())
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(15))
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = tx.send(AppEvent::Status {
+                stream_id,
+                status: StreamStatus::Error(e.to_string()),
+            });
+            ctx.request_repaint();
+            return;
+        }
+    };
+
+    // Fetch channel name asynchronously via oEmbed
+    {
+        let client_clone = client.clone();
+        let vid = video_id.clone();
+        let sid = stream_id.clone();
+        let tx_clone = tx.clone();
+        let ctx_clone = ctx.clone();
+        tokio::spawn(async move {
+            let url = format!("https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={vid}&format=json");
+            if let Ok(resp) = client_clone.get(&url).send().await {
+                if let Ok(data) = resp.json::<Value>().await {
+                    if let Some(author) = data.get("author_name").and_then(|a| a.as_str()) {
+                        let _ = tx_clone.send(AppEvent::Metadata {
+                            stream_id: sid,
+                            channel_name: Some(author.to_string()),
+                            twitch_user_id: None,
+                        });
+                        ctx_clone.request_repaint();
+                    }
+                }
+            }
+        });
+    }
+
+    let page_url = format!("https://www.youtube.com/live_chat?v={video_id}");
+    let html = match client.get(&page_url).send().await {
+        Ok(resp) if resp.status().is_success() => match resp.text().await {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = tx.send(AppEvent::Status {
+                    stream_id,
+                    status: StreamStatus::Error(format!("Read error: {e}")),
+                });
+                ctx.request_repaint();
+                return;
+            }
+        },
+        Ok(resp) => {
+            let _ = tx.send(AppEvent::Status {
+                stream_id,
+                status: StreamStatus::Error(format!("HTTP {}", resp.status())),
+            });
+            ctx.request_repaint();
+            return;
+        }
+        Err(e) => {
+            let _ = tx.send(AppEvent::Status {
+                stream_id,
+                status: StreamStatus::Error(format!("Request error: {e}")),
+            });
+            ctx.request_repaint();
+            return;
+        }
+    };
+
+    let (mut continuation, api_key) = match extract_live_chat_data(&html) {
+        Ok(pair) => pair,
+        Err(e) => {
+            let _ = tx.send(AppEvent::Status {
+                stream_id,
+                status: StreamStatus::Error(e),
+            });
+            ctx.request_repaint();
+            return;
+        }
+    };
+
+    let _ = tx.send(AppEvent::Status {
+        stream_id: stream_id.clone(),
+        status: StreamStatus::Connected,
+    });
+    ctx.request_repaint();
+
+    let api_url = format!("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key={api_key}");
+    let channel_key = format!("youtube:{video_id}");
+
+    while let Some(cont_token) = continuation {
+        if *cancel_rx.borrow() {
+            break;
+        }
+
+        let body = json!({
+            "context": { "client": { "clientName": "WEB", "clientVersion": "2.20240101.00.00" } },
+            "continuation": cont_token
+        });
+
+        let wait_ms = match client.post(&api_url).json(&body).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(data) = resp.json::<Value>().await {
+                    let actions = data
+                        .pointer("/continuationContents/liveChatContinuation/actions")
+                        .and_then(|a| a.as_array());
+                    if let Some(actions) = actions {
+                        let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
+                        for action in actions {
+                            if let Some(item) = action.pointer("/addChatItemAction/item/liveChatTextMessageRenderer") {
+                                if let Some(chat_msg) = parse_yt_message(item, &video_id, &emote_map) {
+                                    let _ = tx.send(AppEvent::Message(chat_msg));
+                                    ctx.request_repaint();
+                                }
+                            }
+                        }
+                    }
+
+                    let cont = data
+                        .pointer("/continuationContents/liveChatContinuation/continuations/0");
+                    continuation = cont
+                        .and_then(|c| {
+                            c.pointer("/timedContinuationData/continuation")
+                                .or_else(|| c.pointer("/invalidationContinuationData/continuation"))
+                                .or_else(|| c.pointer("/reloadContinuationData/continuation"))
+                        })
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string());
+
+                    cont.and_then(|c| {
+                        c.pointer("/timedContinuationData/timeoutMs")
+                            .or_else(|| c.pointer("/invalidationContinuationData/timeoutMs"))
+                    })
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(5000)
+                } else {
+                    continuation = Some(cont_token);
+                    10000
+                }
+            }
+            _ => {
+                continuation = Some(cont_token);
+                10000
+            }
+        };
+
+        tokio::select! {
+            _ = cancel_rx.changed() => {
+                if *cancel_rx.borrow() {
+                    break;
+                }
+            }
+            _ = tokio::time::sleep(Duration::from_millis(wait_ms)) => {}
+        }
+    }
+
+    let _ = tx.send(AppEvent::Status {
+        stream_id,
+        status: StreamStatus::Disconnected,
+    });
+    ctx.request_repaint();
+}
+
+fn extract_live_chat_data(html: &str) -> Result<(Option<String>, String), String> {
+    static RE1: OnceLock<Regex> = OnceLock::new();
+    static RE2: OnceLock<Regex> = OnceLock::new();
+    static KEY_RE: OnceLock<Regex> = OnceLock::new();
+
+    let re1 = RE1.get_or_init(|| {
+        Regex::new(r#"(?s)window\["ytInitialData"\]\s*=\s*(\{.+?\});\s*</script>"#).unwrap()
+    });
+    let re2 = RE2.get_or_init(|| {
+        Regex::new(r#"(?s)ytInitialData\s*=\s*(\{.+?\});\s*</script>"#).unwrap()
+    });
+
+    let caps = re1
+        .captures(html)
+        .or_else(|| re2.captures(html))
+        .ok_or_else(|| "No live chat found - is this a live stream?".to_string())?;
+
+    let data: Value = serde_json::from_str(&caps[1])
+        .map_err(|_| "Failed to parse ytInitialData".to_string())?;
+
+    let renderer = data
+        .pointer("/contents/liveChatRenderer")
+        .or_else(|| data.pointer("/contents/twoColumnWatchNextResults/conversationBar/liveChatRenderer"))
+        .ok_or_else(|| "No live chat found - is this a live stream?".to_string())?;
+
+    let cont = renderer.pointer("/continuations/0");
+    let continuation = cont
+        .and_then(|c| {
+            c.pointer("/reloadContinuationData/continuation")
+                .or_else(|| c.pointer("/timedContinuationData/continuation"))
+                .or_else(|| c.pointer("/invalidationContinuationData/continuation"))
+        })
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .ok_or_else(|| "Could not extract chat continuation token".to_string())?;
+
+    let key_re = KEY_RE.get_or_init(|| Regex::new(r#""INNERTUBE_API_KEY":"([A-Za-z0-9_-]{10,128})""#).unwrap());
+    let api_key = key_re
+        .captures(html)
+        .map(|c| c[1].to_string())
+        .ok_or_else(|| "Could not extract YouTube Innertube API key from live chat page".to_string())?;
+
+    Ok((Some(continuation), api_key))
+}
+
+fn parse_yt_message(
+    item: &Value,
+    video_id: &str,
+    emote_map: &HashMap<String, EmoteData>,
+) -> Option<ChatMessage> {
+    let author_name = item
+        .pointer("/authorName/simpleText")
+        .and_then(|a| a.as_str())
+        .unwrap_or("Unknown")
+        .to_string();
+
+    let mut raw_text = String::new();
+    let mut tokens = Vec::new();
+    if let Some(runs) = item.pointer("/message/runs").and_then(|r| r.as_array()) {
+        for run in runs {
+            if let Some(t) = run.get("text").and_then(|t| t.as_str()) {
+                raw_text.push_str(t);
+                tokens.extend(tokenize_text_with_emotes(t, emote_map));
+            } else if let Some(emoji) = run.get("emoji") {
+                let label = emoji
+                    .pointer("/shortcuts/0")
+                    .or_else(|| emoji.pointer("/image/accessibility/accessibilityData/label"))
+                    .and_then(|l| l.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let url = emoji
+                    .pointer("/image/thumbnails/0/url")
+                    .and_then(|u| u.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let id = emoji
+                    .get("emojiId")
+                    .and_then(|i| i.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                raw_text.push_str(&label);
+                if is_allowed_emote_url(&url) {
+                    tokens.push(MessageToken::Emote(EmoteData {
+                        id,
+                        name: label,
+                        url,
+                    }));
+                }
+            }
+        }
+    }
+
+    let mut badges = Vec::new();
+    let mut is_owner = false;
+    let mut is_moderator = false;
+    let mut is_subscriber = false;
+
+    if let Some(arr) = item.get("authorBadges").and_then(|b| b.as_array()) {
+        for b in arr {
+            if let Some(tooltip) = b
+                .pointer("/liveChatAuthorBadgeRenderer/tooltip")
+                .and_then(|t| t.as_str())
+            {
+                if tooltip == "Owner" {
+                    is_owner = true;
+                } else if tooltip == "Moderator" {
+                    is_moderator = true;
+                } else if tooltip.contains("Member") {
+                    is_subscriber = true;
+                }
+                badges.push(BadgeData {
+                    badge_type: tooltip.to_lowercase().replace(' ', "-"),
+                    label: tooltip.to_string(),
+                });
+            }
+        }
+    }
+
+    Some(ChatMessage {
+        id: item
+            .get("id")
+            .and_then(|i| i.as_str())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| Uuid::new_v4().to_string()),
+        platform: Platform::YouTube,
+        channel: video_id.to_string(),
+        author_name: author_name.clone(),
+        author_color: hash_color(&author_name),
+        badges,
+        is_owner,
+        is_moderator,
+        is_subscriber,
+        tokens,
+        raw_text,
+        timestamp: Local::now(),
+        is_donation: false,
+        donation_text: None,
+        reply_to: None,
+    })
+}

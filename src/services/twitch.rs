@@ -6,7 +6,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 use uuid::Uuid;
 
 use crate::emotes::{tokenize_message, EmoteStore};
-use crate::types::{AppEvent, BadgeData, ChatMessage, EmoteData, Platform, ReplyTo, StreamStatus};
+use crate::types::{AppEvent, ChatMessage, EmoteData, Platform, ReplyTo, StreamStatus};
 use crate::utils::ensure_readable_color;
 
 pub async fn run(
@@ -95,7 +95,7 @@ pub async fn run(
                                 continue;
                             }
                             let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
-                            if let Some(chat_msg) = parse_irc_line(line, &channel, &emote_map) {
+                            if let Some(chat_msg) = parse_irc_line(line, &emote_map) {
                                 let _ = tx.send(AppEvent::Message(chat_msg));
                                 ctx.request_repaint();
                             }
@@ -155,7 +155,6 @@ fn unescape_tag(v: &str) -> String {
 
 fn parse_irc_line(
     line: &str,
-    channel: &str,
     emote_map: &HashMap<String, EmoteData>,
 ) -> Option<ChatMessage> {
     let (tags, rest) = if let Some(stripped) = line.strip_prefix('@') {
@@ -241,10 +240,8 @@ fn parse_irc_line(
 
     let author_color = ensure_readable_color(tags.get("color").map(|s| s.as_str()), &author_name);
 
-    let mut badges = Vec::new();
     let mut is_owner = false;
     let mut is_moderator = tags.get("mod").map(|v| v == "1").unwrap_or(false);
-    let mut is_subscriber = tags.get("subscriber").map(|v| v == "1").unwrap_or(false);
 
     if let Some(badge_str) = tags.get("badges").filter(|s| !s.is_empty()) {
         for b in badge_str.split(',') {
@@ -253,18 +250,7 @@ fn parse_irc_line(
                     is_owner = true;
                 } else if b_type == "moderator" {
                     is_moderator = true;
-                } else if b_type == "subscriber" || b_type == "founder" {
-                    is_subscriber = true;
                 }
-                let mut chars = b_type.chars();
-                let label = match chars.next() {
-                    Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
-                    None => String::new(),
-                };
-                badges.push(BadgeData {
-                    badge_type: b_type.to_string(),
-                    label,
-                });
             }
         }
     }
@@ -288,18 +274,11 @@ fn parse_irc_line(
     };
 
     Some(ChatMessage {
-        id: tags
-            .get("id")
-            .cloned()
-            .unwrap_or_else(|| Uuid::new_v4().to_string()),
         platform: Platform::Twitch,
-        channel: channel.to_string(),
         author_name,
         author_color,
-        badges,
         is_owner,
         is_moderator,
-        is_subscriber,
         tokens,
         raw_text: text,
         timestamp: Local::now(),

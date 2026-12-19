@@ -1,44 +1,39 @@
-# MultiChat Viewer (Rust)
+# MultiChat Viewer
 
-[English](README.md) | **Español**
+[English](README.md) | Español
 
-Visor nativo y ligero de chat en vivo multiplataforma (**Twitch**, **YouTube** y **Kick**) escrito en Rust con `eframe`/`egui` y una interfaz oscura estilo neón.
+Aplicación de escritorio en Rust (`eframe`/`egui`) para leer los chats en directo de Twitch, YouTube y Kick en una sola ventana.
 
-## Características
+## Qué hace
 
-- **Multistream unificado:** Conecta simultáneamente a canales en vivo de Twitch, YouTube y Kick.
-- **Emotes integrados:** Soporte para emotes nativos de Twitch/YouTube/Kick + 7TV, BTTV y FrankerFaceZ.
-- **Interfaz neón:** Barra lateral con estado en vivo y estadísticas de sesión, tarjetas de mensajes por plataforma y filtros rápidos.
-- **Utilidades de stream:**
-  - *Always on top* y control de opacidad de ventana (Windows).
-  - Lectura de chat por voz (TTS) opcional (completa o solo donaciones/subs).
-  - Resaltado de palabras clave y filtro de comandos de bots (`!...`).
+Pega un canal de Twitch, un enlace en directo de YouTube o una URL de Kick para juntar los mensajes en un único hilo. Cada mensaje muestra su plataforma, los emotes nativos y los emotes de 7TV, BTTV y FrankerFaceZ.
 
-## Descarga (Windows)
+Incluye filtros por plataforma o texto, ventana siempre encima, ajuste de opacidad en Windows, resaltado de palabras, exclusión de comandos de bots (`!...`) y lectura por voz (TTS) para todo el chat o solo para donaciones y suscripciones.
 
-Puedes descargar el ejecutable precompilado (`MultiChat-Viewer-windows-x64.exe`) junto con su suma de verificación `SHA256SUMS.txt` desde la pestaña **[Releases](https://github.com/ignx-stack/multichat-viewer/releases)**.
+## Descarga
 
-Para comprobar la integridad en PowerShell:
+Descarga `MultiChat-Viewer-windows-x64.exe` junto a `SHA256SUMS.txt` desde [Releases](https://github.com/ignx-stack/multichat-viewer/releases).
+
+Para verificar el archivo en PowerShell:
+
 ```powershell
 Get-FileHash .\MultiChat-Viewer-windows-x64.exe -Algorithm SHA256
 ```
 
-## Compilación manual
+## Compilar desde el código fuente
 
-Requisitos: [Rust](https://rustup.rs/) (edición 2021).
+Necesitas [Rust](https://rustup.rs/) (edición 2021):
 
 ```bash
 cargo build --release
 ```
 
-El ejecutable optimizado se genera en `target/release/multichat-viewer-rust.exe` (Windows) o `target/release/multichat-viewer-rust` (Linux/macOS).
+El ejecutable queda en `target/release/multichat-viewer-rust.exe` en Windows (`target/release/multichat-viewer-rust` en Linux y macOS).
 
-## Seguridad
+## Red y configuración
 
-- Todas las conexiones de red usan TLS (`rustls` con `webpki-roots`) y timeouts explícitos.
-- Las descargas de emotes validan esquema `https://`, lista blanca de CDNs oficiales, tamaño máximo (2 MiB) y dimensiones máximas de decodificación (`512x512`).
-- La configuración local se guarda en el directorio de configuración del usuario (`dirs::config_dir()`), nunca dentro del repositorio.
+Las conexiones usan `rustls` con `webpki-roots` y timeouts definidos. Las imágenes de emotes solo se descargan por `https://` desde los CDNs oficiales, con un límite de 2 MiB por archivo y `512x512` al decodificar. Los canales guardados y ajustes se escriben en la carpeta de configuración del sistema (`dirs::config_dir()`).
 
 ## Licencia
 
-Distribuido bajo licencia [MIT](LICENSE).
+[MIT](LICENSE)

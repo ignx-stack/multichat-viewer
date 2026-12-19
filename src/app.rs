@@ -20,7 +20,6 @@ use crate::window_opacity::set_window_opacity;
 const MAX_MESSAGES: usize = 1000;
 const MAX_EMOTE_CACHE: usize = 512;
 
-// Neon Multistream Palette
 const BG_DARK: Color32 = Color32::from_rgb(0x0D, 0x0B, 0x18);
 const BG_SIDEBAR: Color32 = Color32::from_rgb(0x15, 0x12, 0x26);
 const BG_CARD: Color32 = Color32::from_rgb(0x1B, 0x17, 0x30);
@@ -56,7 +55,6 @@ pub struct MultiChatApp {
     emote_cache: HashMap<String, EmoteCacheEntry>,
     tts: TtsWorker,
 
-    // UI state
     active_tab: ActiveTab,
     platform_filter: Option<Platform>,
     quick_input: String,
@@ -302,10 +300,8 @@ impl eframe::App for MultiChatApp {
 
         self.drain_events(ctx);
 
-        // Keep live timer ticking every second
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
 
-        // ── LEFT SIDEBAR ──────────────────────────────────────────────
         egui::SidePanel::left("neon_sidebar")
             .exact_width(188.0)
             .resizable(false)
@@ -316,7 +312,6 @@ impl eframe::App for MultiChatApp {
                     .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE)),
             )
             .show(ctx, |ui| {
-                // Logo & title
                 ui.vertical_centered(|ui| {
                     if let Some(ref tex) = self.app_icon_tex {
                         ui.add(
@@ -336,22 +331,17 @@ impl eframe::App for MultiChatApp {
 
                 ui.add_space(24.0);
 
-                // Nav: Multistream Chat
                 let chat_active = self.active_tab == ActiveTab::Chat;
                 let chat_btn = egui::Button::new(
-                    RichText::new("📡  Multistream\n      Chat")
+                    RichText::new("Multistream Chat")
                         .color(if chat_active { TEXT_PRIMARY } else { TEXT_MUTED })
                         .size(13.5)
                         .strong(),
                 )
                 .fill(if chat_active { ACCENT_VIOLET } else { Color32::TRANSPARENT })
-                .stroke(if chat_active {
-                    Stroke::NONE
-                } else {
-                    Stroke::new(1.0_f32, Color32::TRANSPARENT)
-                })
+                .stroke(Stroke::NONE)
                 .rounding(Rounding::same(12.0))
-                .min_size(Vec2::new(ui.available_width(), 48.0));
+                .min_size(Vec2::new(ui.available_width(), 44.0));
 
                 if ui.add(chat_btn).clicked() {
                     self.active_tab = ActiveTab::Chat;
@@ -359,10 +349,9 @@ impl eframe::App for MultiChatApp {
 
                 ui.add_space(8.0);
 
-                // Nav: Estadísticas
                 let stats_active = self.active_tab == ActiveTab::Stats;
                 let stats_btn = egui::Button::new(
-                    RichText::new("📊  Estadísticas")
+                    RichText::new("Estadísticas")
                         .color(if stats_active { TEXT_PRIMARY } else { TEXT_MUTED })
                         .size(13.5),
                 )
@@ -377,9 +366,8 @@ impl eframe::App for MultiChatApp {
 
                 ui.add_space(6.0);
 
-                // Nav: Configuración
                 let cfg_btn = egui::Button::new(
-                    RichText::new("⚙  Configuración")
+                    RichText::new("Configuración")
                         .color(TEXT_MUTED)
                         .size(13.5),
                 )
@@ -392,7 +380,6 @@ impl eframe::App for MultiChatApp {
                     self.show_settings_modal = true;
                 }
 
-                // Bottom live status card
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     let any_connected = self
                         .streams
@@ -426,7 +413,6 @@ impl eframe::App for MultiChatApp {
                 });
             });
 
-        // ── TOP HEADER BAR ────────────────────────────────────────────
         egui::TopBottomPanel::top("neon_header")
             .frame(
                 egui::Frame::none()
@@ -436,7 +422,6 @@ impl eframe::App for MultiChatApp {
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    // Left title block
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new("●").color(LIVE_RED).size(14.0));
@@ -454,7 +439,6 @@ impl eframe::App for MultiChatApp {
                         );
                     });
 
-                    // Right platform counters + actions
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add(
@@ -523,7 +507,6 @@ impl eframe::App for MultiChatApp {
                     });
                 });
 
-                // Connected stream chips row
                 if !self.streams.is_empty() {
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
@@ -577,7 +560,6 @@ impl eframe::App for MultiChatApp {
                 }
             });
 
-        // ── BOTTOM FILTER + INPUT BAR ─────────────────────────────────
         egui::TopBottomPanel::bottom("neon_bottom_bar")
             .frame(
                 egui::Frame::none()
@@ -586,7 +568,6 @@ impl eframe::App for MultiChatApp {
                     .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE)),
             )
             .show(ctx, |ui| {
-                // Filter pills row
                 ui.horizontal(|ui| {
                     let all_selected = self.platform_filter.is_none();
                     if ui
@@ -651,9 +632,9 @@ impl eframe::App for MultiChatApp {
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let scroll_label = if self.auto_scroll {
-                            "⬇ Auto-scroll"
+                            "Auto-scroll"
                         } else {
-                            "⏸ Pausado"
+                            "Pausado"
                         };
                         if ui
                             .add(
@@ -679,7 +660,6 @@ impl eframe::App for MultiChatApp {
 
                 ui.add_space(8.0);
 
-                // Quick input / search / add stream bar
                 ui.horizontal(|ui| {
                     let input_width = (ui.available_width() - 52.0).max(120.0);
                     let resp = ui.add(
@@ -694,7 +674,7 @@ impl eframe::App for MultiChatApp {
 
                     let send_clicked = ui
                         .add(
-                            egui::Button::new(RichText::new("➤").color(Color32::WHITE).size(15.0))
+                            egui::Button::new(RichText::new(">").color(Color32::WHITE).size(15.0).strong())
                                 .fill(ACCENT_VIOLET)
                                 .rounding(Rounding::same(10.0))
                                 .min_size(Vec2::new(42.0, 34.0)),
@@ -720,7 +700,6 @@ impl eframe::App for MultiChatApp {
                 });
             });
 
-        // ── CENTRAL PANEL ─────────────────────────────────────────────
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
@@ -838,7 +817,6 @@ impl eframe::App for MultiChatApp {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.spacing_mut().item_spacing.x = 6.0;
 
-                                        // Colored platform pill
                                         let p_col = platform_color(msg.platform);
                                         egui::Frame::none()
                                             .fill(p_col)
@@ -869,15 +847,17 @@ impl eframe::App for MultiChatApp {
 
                                         if msg.is_owner {
                                             ui.label(
-                                                RichText::new("👑")
+                                                RichText::new("[HOST]")
                                                     .color(Color32::from_rgb(0xFB, 0xBF, 0x24))
-                                                    .size(font_size - 1.0),
+                                                    .strong()
+                                                    .size((font_size - 3.0).max(9.5)),
                                             );
                                         } else if msg.is_moderator {
                                             ui.label(
-                                                RichText::new("🛡")
+                                                RichText::new("[MOD]")
                                                     .color(LIVE_GREEN)
-                                                    .size(font_size - 1.0),
+                                                    .strong()
+                                                    .size((font_size - 3.0).max(9.5)),
                                             );
                                         }
 
@@ -967,7 +947,6 @@ impl eframe::App for MultiChatApp {
                 }
             });
 
-        // ── ADD STREAM MODAL ──────────────────────────────────────────
         if self.show_add_modal {
             let mut open = true;
             egui::Window::new("Añadir Stream")
@@ -1028,7 +1007,6 @@ impl eframe::App for MultiChatApp {
             }
         }
 
-        // ── SETTINGS MODAL ────────────────────────────────────────────
         if self.show_settings_modal {
             let mut open = true;
             let mut changed = false;

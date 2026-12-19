@@ -5,10 +5,9 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
-use uuid::Uuid;
 
 use crate::emotes::{tokenize_message, EmoteStore};
-use crate::types::{AppEvent, BadgeData, ChatMessage, EmoteData, Platform, ReplyTo, StreamStatus};
+use crate::types::{AppEvent, ChatMessage, EmoteData, Platform, ReplyTo, StreamStatus};
 use crate::utils::ensure_readable_color;
 
 pub async fn run(
@@ -105,7 +104,7 @@ pub async fn run(
                                     };
                                     if let Some(d) = data_val {
                                         let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
-                                        if let Some(chat_msg) = parse_kick_message(&d, &channel_slug, &emote_map) {
+                                        if let Some(chat_msg) = parse_kick_message(&d, &emote_map) {
                                             let _ = tx.send(AppEvent::Message(chat_msg));
                                             ctx.request_repaint();
                                         }
@@ -179,7 +178,6 @@ async fn get_chatroom_id(slug: &str) -> Result<u64, String> {
 
 fn parse_kick_message(
     msg: &Value,
-    channel_slug: &str,
     emote_map: &HashMap<String, EmoteData>,
 ) -> Option<ChatMessage> {
     let msg_type = msg.get("type").and_then(|t| t.as_str()).unwrap_or("message");
@@ -200,26 +198,16 @@ fn parse_kick_message(
         &author_name,
     );
 
-    let mut badges = Vec::new();
+    let mut is_owner = false;
     let mut is_moderator = false;
-    let mut is_subscriber = false;
     if let Some(arr) = identity.get("badges").and_then(|b| b.as_array()) {
         for b in arr {
-            let b_type = b.get("type").and_then(|t| t.as_str()).unwrap_or("unknown");
-            let label = b
-                .get("text")
-                .and_then(|t| t.as_str())
-                .unwrap_or(b_type)
-                .to_string();
-            if b_type == "moderator" {
+            let b_type = b.get("type").and_then(|t| t.as_str()).unwrap_or("");
+            if b_type == "broadcaster" {
+                is_owner = true;
+            } else if b_type == "moderator" {
                 is_moderator = true;
-            } else if b_type == "subscriber" {
-                is_subscriber = true;
             }
-            badges.push(BadgeData {
-                badge_type: b_type.to_string(),
-                label,
-            });
         }
     }
 
@@ -254,19 +242,11 @@ fn parse_kick_message(
     });
 
     Some(ChatMessage {
-        id: msg
-            .get("id")
-            .and_then(|i| i.as_str())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| Uuid::new_v4().to_string()),
         platform: Platform::Kick,
-        channel: channel_slug.to_string(),
         author_name,
         author_color,
-        badges,
-        is_owner: false,
+        is_owner,
         is_moderator,
-        is_subscriber,
         tokens,
         raw_text: content,
         timestamp: Local::now(),

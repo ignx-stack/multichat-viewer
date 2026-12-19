@@ -6,10 +6,9 @@ use regex::Regex;
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT_LANGUAGE, COOKIE, USER_AGENT};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
-use uuid::Uuid;
 
 use crate::emotes::{is_allowed_emote_url, tokenize_text_with_emotes, EmoteStore};
-use crate::types::{AppEvent, BadgeData, ChatMessage, EmoteData, MessageToken, Platform, StreamStatus};
+use crate::types::{AppEvent, ChatMessage, EmoteData, MessageToken, Platform, StreamStatus};
 use crate::utils::hash_color;
 
 fn yt_headers() -> HeaderMap {
@@ -153,7 +152,7 @@ pub async fn run(
                         let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
                         for action in actions {
                             if let Some(item) = action.pointer("/addChatItemAction/item/liveChatTextMessageRenderer") {
-                                if let Some(chat_msg) = parse_yt_message(item, &video_id, &emote_map) {
+                                if let Some(chat_msg) = parse_yt_message(item, &emote_map) {
                                     let _ = tx.send(AppEvent::Message(chat_msg));
                                     ctx.request_repaint();
                                 }
@@ -253,7 +252,6 @@ fn extract_live_chat_data(html: &str) -> Result<(Option<String>, String), String
 
 fn parse_yt_message(
     item: &Value,
-    video_id: &str,
     emote_map: &HashMap<String, EmoteData>,
 ) -> Option<ChatMessage> {
     let author_name = item
@@ -281,15 +279,9 @@ fn parse_yt_message(
                     .and_then(|u| u.as_str())
                     .unwrap_or("")
                     .to_string();
-                let id = emoji
-                    .get("emojiId")
-                    .and_then(|i| i.as_str())
-                    .unwrap_or("")
-                    .to_string();
                 raw_text.push_str(&label);
                 if is_allowed_emote_url(&url) {
                     tokens.push(MessageToken::Emote(EmoteData {
-                        id,
                         name: label,
                         url,
                     }));
@@ -298,10 +290,8 @@ fn parse_yt_message(
         }
     }
 
-    let mut badges = Vec::new();
     let mut is_owner = false;
     let mut is_moderator = false;
-    let mut is_subscriber = false;
 
     if let Some(arr) = item.get("authorBadges").and_then(|b| b.as_array()) {
         for b in arr {
@@ -313,31 +303,17 @@ fn parse_yt_message(
                     is_owner = true;
                 } else if tooltip == "Moderator" {
                     is_moderator = true;
-                } else if tooltip.contains("Member") {
-                    is_subscriber = true;
                 }
-                badges.push(BadgeData {
-                    badge_type: tooltip.to_lowercase().replace(' ', "-"),
-                    label: tooltip.to_string(),
-                });
             }
         }
     }
 
     Some(ChatMessage {
-        id: item
-            .get("id")
-            .and_then(|i| i.as_str())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| Uuid::new_v4().to_string()),
         platform: Platform::YouTube,
-        channel: video_id.to_string(),
         author_name: author_name.clone(),
         author_color: hash_color(&author_name),
-        badges,
         is_owner,
         is_moderator,
-        is_subscriber,
         tokens,
         raw_text,
         timestamp: Local::now(),

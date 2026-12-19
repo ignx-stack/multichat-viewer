@@ -30,8 +30,6 @@ impl Platform {
 
 #[derive(Debug, Clone)]
 pub struct EmoteData {
-    #[allow(dead_code)]
-    pub id: String,
     pub name: String,
     pub url: String,
 }
@@ -43,14 +41,6 @@ pub enum MessageToken {
 }
 
 #[derive(Debug, Clone)]
-pub struct BadgeData {
-    #[allow(dead_code)]
-    pub badge_type: String,
-    #[allow(dead_code)]
-    pub label: String,
-}
-
-#[derive(Debug, Clone)]
 pub struct ReplyTo {
     pub user: String,
     pub text: String,
@@ -58,19 +48,11 @@ pub struct ReplyTo {
 
 #[derive(Debug, Clone)]
 pub struct ChatMessage {
-    #[allow(dead_code)]
-    pub id: String,
     pub platform: Platform,
-    #[allow(dead_code)]
-    pub channel: String,
     pub author_name: String,
     pub author_color: String,
-    #[allow(dead_code)]
-    pub badges: Vec<BadgeData>,
     pub is_owner: bool,
     pub is_moderator: bool,
-    #[allow(dead_code)]
-    pub is_subscriber: bool,
     pub tokens: Vec<MessageToken>,
     pub raw_text: String,
     pub timestamp: DateTime<Local>,

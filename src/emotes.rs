@@ -275,17 +275,9 @@ fn add_7tv_emote(emote: &Value, map: &mut HashMap<String, EmoteData>) {
     if !is_allowed_emote_url(&full_url) {
         return;
     }
-    let id = emote
-        .pointer("/data/id")
-        .or_else(|| emote.get("id"))
-        .and_then(|i| i.as_str())
-        .unwrap_or("")
-        .to_string();
-
     map.insert(
         name.to_string(),
         EmoteData {
-            id,
             name: name.to_string(),
             url: full_url,
         },
@@ -304,7 +296,6 @@ fn add_bttv_emote(emote: &Value, map: &mut HashMap<String, EmoteData>) {
     map.insert(
         code.to_string(),
         EmoteData {
-            id: id.to_string(),
             name: code.to_string(),
             url: format!("https://cdn.betterttv.net/emote/{id}/1x"),
         },
@@ -324,7 +315,6 @@ fn add_ffz_emote(emote: &Value, map: &mut HashMap<String, EmoteData>) {
     map.insert(
         name.to_string(),
         EmoteData {
-            id: id.clone(),
             name: name.to_string(),
             url: format!("https://cdn.frankerfacez.com/emoticon/{id}/1"),
         },
@@ -423,7 +413,6 @@ fn tokenize_twitch_message(
             String::new()
         };
         tokens.push(MessageToken::Emote(EmoteData {
-            id: id.clone(),
             name,
             url: format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/1.0"),
         }));
@@ -463,7 +452,6 @@ fn tokenize_kick_message(text: &str, emote_map: &HashMap<String, EmoteData>) -> 
         let name = caps[2].to_string();
         if is_safe_id(&id) {
             tokens.push(MessageToken::Emote(EmoteData {
-                id: id.clone(),
                 name,
                 url: format!("https://files.kick.com/emotes/{id}/fullsize"),
             }));
@@ -526,4 +514,47 @@ async fn fetch_and_decode_image(url: &str) -> Option<ColorImage> {
     let size = [rgba.width() as usize, rgba.height() as usize];
     let pixels = rgba.into_raw();
     Some(ColorImage::from_rgba_unmultiplied(size, &pixels))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allows_only_https_official_emote_hosts() {
+        assert!(is_allowed_emote_url("https://cdn.7tv.app/emote/abc/1x.webp"));
+        assert!(is_allowed_emote_url("https://cdn.betterttv.net/emote/123/1x"));
+        assert!(is_allowed_emote_url("https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0"));
+        assert!(is_allowed_emote_url("https://files.kick.com/emotes/42/fullsize"));
+        assert!(is_allowed_emote_url("https://yt3.ggpht.com/abc=w24-h24"));
+
+        assert!(!is_allowed_emote_url("http://cdn.7tv.app/emote/abc/1x.webp"));
+        assert!(!is_allowed_emote_url("https://127.0.0.1/emote.png"));
+        assert!(!is_allowed_emote_url("https://evil.example/cdn.7tv.app/1x.webp"));
+        assert!(!is_allowed_emote_url("https://user:pass@cdn.7tv.app/1x.webp"));
+        assert!(!is_allowed_emote_url("https://cdn.7tv.app:8443/1x.webp"));
+        assert!(!is_allowed_emote_url("file:///C:/Windows/win.ini"));
+    }
+
+    #[test]
+    fn tokenizes_twitch_and_kick_emotes() {
+        let map = HashMap::new();
+
+        let tw = tokenize_message("hello Kappa world", Platform::Twitch, &map, Some("25:6-10"));
+        assert_eq!(tw.len(), 3);
+        assert!(matches!(&tw[0], MessageToken::Text(t) if t == "hello"));
+        assert!(matches!(&tw[1], MessageToken::Emote(e) if e.name == "Kappa"));
+        assert!(matches!(&tw[2], MessageToken::Text(t) if t == "world"));
+
+        let kick = tokenize_message("gg [emote:1234:KEKW]!", Platform::Kick, &map, None);
+        assert_eq!(kick.len(), 3);
+        assert!(matches!(&kick[1], MessageToken::Emote(e) if e.name == "KEKW"));
+    }
+
+    #[test]
+    fn twitch_tokenizer_ignores_malformed_ranges_without_panicking() {
+        let map = HashMap::new();
+        let tokens = tokenize_message("hi", Platform::Twitch, &map, Some("25:0-18446744073709551615"));
+        assert_eq!(tokens.len(), 1);
+    }
 }

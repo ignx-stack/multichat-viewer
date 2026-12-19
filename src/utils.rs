@@ -128,3 +128,40 @@ fn extract_kick_channel(input: &str) -> Option<String> {
     let caps = url_re.captures(trimmed)?;
     Some(caps[1].to_lowercase())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_supported_stream_urls() {
+        let tw = parse_stream_url("https://www.twitch.tv/ibai").unwrap();
+        assert_eq!(tw.platform, Platform::Twitch);
+        assert_eq!(tw.channel, "ibai");
+
+        let tw_plain = parse_stream_url("xqc").unwrap();
+        assert_eq!(tw_plain.platform, Platform::Twitch);
+        assert_eq!(tw_plain.channel, "xqc");
+
+        let yt = parse_stream_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ").unwrap();
+        assert_eq!(yt.platform, Platform::YouTube);
+        assert_eq!(yt.channel, "dQw4w9WgXcQ");
+
+        let yt_live = parse_stream_url("https://youtu.be/dQw4w9WgXcQ").unwrap();
+        assert_eq!(yt_live.platform, Platform::YouTube);
+        assert_eq!(yt_live.channel, "dQw4w9WgXcQ");
+
+        let kick = parse_stream_url("https://kick.com/xqc").unwrap();
+        assert_eq!(kick.platform, Platform::Kick);
+        assert_eq!(kick.channel, "xqc");
+
+        assert!(parse_stream_url("https://twitch.tv/directory").is_none());
+        assert!(parse_stream_url("not a valid url!").is_none());
+    }
+
+    #[test]
+    fn parses_hex_colors_safely() {
+        assert_eq!(parse_hex_color("#9146FF"), Color32::from_rgb(0x91, 0x46, 0xFF));
+        assert_eq!(parse_hex_color("invalid"), Color32::from_rgb(0x60, 0xA5, 0xFA));
+    }
+}

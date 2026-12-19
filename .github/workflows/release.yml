@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de versión a publicar (ej. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build & Publish Windows Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify code quality (Clippy)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build Windows release executable
+        run: cargo build --release
+
+      - name: Package release assets and SHA256 checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/release/multichat-viewer-rust.exe" "dist/MultiChat-Viewer-windows-x64.exe"
+          $hash = (Get-FileHash "dist/MultiChat-Viewer-windows-x64.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hash  MultiChat-Viewer-windows-x64.exe" | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding Ascii
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          name: "MultiChat Viewer ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          generate_release_notes: true
+          files: |
+            dist/MultiChat-Viewer-windows-x64.exe
+            dist/SHA256SUMS.txt

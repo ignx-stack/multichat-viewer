@@ -12,7 +12,11 @@ Visor nativo y ligero de chat en vivo multiplataforma (**Twitch**, **YouTube** y
   - Lectura de chat por voz (TTS) opcional (completa o solo donaciones/subs).
   - Resaltado de palabras clave y filtro de comandos de bots (`!...`).
 
-## Compilación
+## Descarga (Windows)
+
+Puedes descargar el ejecutable precompilado (`MultiChat-Viewer-windows-x64.exe`) junto con su suma de verificación `SHA256SUMS.txt` desde la pestaña **[Releases](https://github.com/ignx-stack/multichat-viewer/releases)**.
+
+## Compilación manual
 
 Requisitos: [Rust](https://rustup.rs/) (edición 2021).
 
@@ -21,6 +25,15 @@ cargo build --release
 ```
 
 El ejecutable optimizado se genera en `target/release/multichat-viewer-rust.exe` (Windows) o `target/release/multichat-viewer-rust` (Linux/macOS).
+
+## Publicar una nueva Release
+
+Al crear y subir un tag con prefijo `v`, GitHub Actions compila automáticamente el `.exe`, genera `SHA256SUMS.txt` y publica la Release:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
 
 ## Seguridad
 

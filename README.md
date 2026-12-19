@@ -1,46 +1,53 @@
 # MultiChat Viewer (Rust)
 
-Visor nativo y ligero de chat en vivo multiplataforma (**Twitch**, **YouTube** y **Kick**) escrito en Rust con `eframe`/`egui` y una interfaz oscura estilo neón.
+**English** | [Español](README.es.md)
 
-## Características
+A fast, lightweight native multi-platform live chat viewer for **Twitch**, **YouTube**, and **Kick**, built in Rust with `eframe`/`egui` and a neon dark UI.
 
-- **Multistream unificado:** Conecta simultáneamente a canales en vivo de Twitch, YouTube y Kick.
-- **Emotes integrados:** Soporte para emotes nativos de Twitch/YouTube/Kick + 7TV, BTTV y FrankerFaceZ.
-- **Interfaz neón:** Barra lateral con estado en vivo y estadísticas de sesión, tarjetas de mensajes por plataforma y filtros rápidos.
-- **Utilidades de stream:**
-  - *Always on top* y control de opacidad de ventana (Windows).
-  - Lectura de chat por voz (TTS) opcional (completa o solo donaciones/subs).
-  - Resaltado de palabras clave y filtro de comandos de bots (`!...`).
+## Features
 
-## Descarga (Windows)
+- **Unified multistream chat:** Connect to live chats from Twitch, YouTube, and Kick simultaneously in one window.
+- **Emote support:** Native Twitch, YouTube, and Kick emotes plus 7TV, BetterTTV (BTTV), and FrankerFaceZ (FFZ).
+- **Neon multistream UI:** Sidebar with live status & session stats, color-coded platform message cards, and quick platform/text filters.
+- **Streamer utilities:**
+  - *Always on top* and adjustable window opacity (Windows).
+  - Optional Text-to-Speech (TTS) for all messages or donations/subscriptions only.
+  - Custom keyword highlighting and bot command filtering (`!...`).
 
-Puedes descargar el ejecutable precompilado (`MultiChat-Viewer-windows-x64.exe`) junto con su suma de verificación `SHA256SUMS.txt` desde la pestaña **[Releases](https://github.com/ignx-stack/multichat-viewer/releases)**.
+## Download (Windows)
 
-## Compilación manual
+Download the precompiled executable (`MultiChat-Viewer-windows-x64.exe`) along with its `SHA256SUMS.txt` checksum from the **[Releases](https://github.com/ignx-stack/multichat-viewer/releases)** page.
 
-Requisitos: [Rust](https://rustup.rs/) (edición 2021).
+Verify integrity in PowerShell:
+```powershell
+Get-FileHash .\MultiChat-Viewer-windows-x64.exe -Algorithm SHA256
+```
+
+## Build from Source
+
+Requirements: [Rust](https://rustup.rs/) (2021 edition).
 
 ```bash
 cargo build --release
 ```
 
-El ejecutable optimizado se genera en `target/release/multichat-viewer-rust.exe` (Windows) o `target/release/multichat-viewer-rust` (Linux/macOS).
+The optimized binary is written to `target/release/multichat-viewer-rust.exe` (Windows) or `target/release/multichat-viewer-rust` (Linux/macOS).
 
-## Publicar una nueva Release
+## Publishing a New Release
 
-Al crear y subir un tag con prefijo `v`, GitHub Actions compila automáticamente el `.exe`, genera `SHA256SUMS.txt` y publica la Release:
+Pushing a version tag prefixed with `v` automatically triggers GitHub Actions to run Clippy, compile the Windows release `.exe`, generate `SHA256SUMS.txt`, and publish a GitHub Release:
 
 ```bash
 git tag v0.2.0
 git push origin v0.2.0
 ```
 
-## Seguridad
+## Security
 
-- Todas las conexiones de red usan TLS (`rustls` con `webpki-roots`) y timeouts explícitos.
-- Las descargas de emotes validan esquema `https://`, lista blanca de CDNs oficiales, tamaño máximo (2 MiB) y dimensiones máximas de decodificación (`512x512`).
-- La configuración local se guarda en el directorio de configuración del usuario (`dirs::config_dir()`), nunca dentro del repositorio.
+- All network requests use TLS (`rustls` with `webpki-roots`) and explicit connection/request timeouts.
+- Emote downloads enforce `https://`, a strict allowlist of official CDNs, a 2 MiB file size cap, and max image decode limits (`512x512`).
+- Local configuration is stored in the user's OS config directory (`dirs::config_dir()`), never inside the repository.
 
-## Licencia
+## License
 
-Distribuido bajo licencia [MIT](LICENSE).
+Licensed under the [MIT License](LICENSE).

@@ -33,15 +33,6 @@ cargo build --release
 
 The optimized binary is written to `target/release/multichat-viewer-rust.exe` (Windows) or `target/release/multichat-viewer-rust` (Linux/macOS).
 
-## Publishing a New Release
-
-Pushing a version tag prefixed with `v` automatically triggers GitHub Actions to run Clippy, compile the Windows release `.exe`, generate `SHA256SUMS.txt`, and publish a GitHub Release:
-
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
-
 ## Security
 
 - All network requests use TLS (`rustls` with `webpki-roots`) and explicit connection/request timeouts.

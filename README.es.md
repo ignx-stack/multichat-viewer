@@ -33,15 +33,6 @@ cargo build --release
 
 El ejecutable optimizado se genera en `target/release/multichat-viewer-rust.exe` (Windows) o `target/release/multichat-viewer-rust` (Linux/macOS).
 
-## Publicar una nueva Release
-
-Al crear y subir un tag con prefijo `v`, GitHub Actions compila automáticamente el `.exe`, genera `SHA256SUMS.txt` y publica la Release:
-
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
-
 ## Seguridad
 
 - Todas las conexiones de red usan TLS (`rustls` con `webpki-roots`) y timeouts explícitos.

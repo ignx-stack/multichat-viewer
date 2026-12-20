@@ -7,6 +7,7 @@ use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 use crate::emotes::{tokenize_message, EmoteStore};
+use crate::services::{next_backoff, sleep_or_cancel, INITIAL_RECONNECT_DELAY};
 use crate::types::{AppEvent, ChatMessage, EmoteData, Platform, ReplyTo, StreamStatus};
 use crate::utils::ensure_readable_color;
 
@@ -18,118 +19,180 @@ pub async fn run(
     ctx: egui::Context,
     emotes: EmoteStore,
 ) {
-    let _ = tx.send(AppEvent::Status {
-        stream_id: stream_id.clone(),
-        status: StreamStatus::Connecting,
-    });
-    ctx.request_repaint();
-
-    let chatroom_id = match get_chatroom_id(&channel_slug).await {
-        Ok(id) => id,
-        Err(e) => {
-            let _ = tx.send(AppEvent::Status {
-                stream_id,
-                status: StreamStatus::Error(e),
-            });
-            ctx.request_repaint();
-            return;
-        }
-    };
-
-    // Public Pusher WebSocket app key used by Kick's public web client (not a private credential).
-    let url = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
-    let (ws_stream, _) = match connect_async(url).await {
-        Ok(s) => s,
-        Err(e) => {
-            let _ = tx.send(AppEvent::Status {
-                stream_id,
-                status: StreamStatus::Error(format!("WebSocket error: {e}")),
-            });
-            ctx.request_repaint();
-            return;
-        }
-    };
-
-    let (mut write, mut read) = ws_stream.split();
-
-    let subscribe_msg = json!({
-        "event": "pusher:subscribe",
-        "data": {
-            "auth": "",
-            "channel": format!("chatrooms.{chatroom_id}.v2")
-        }
-    });
-
-    if let Err(e) = write.send(Message::Text(subscribe_msg.to_string())).await {
+    if !is_valid_kick_slug(&channel_slug) {
         let _ = tx.send(AppEvent::Status {
             stream_id,
-            status: StreamStatus::Error(format!("Subscribe error: {e}")),
+            status: StreamStatus::Error("Invalid Kick channel slug".to_string()),
         });
         ctx.request_repaint();
         return;
     }
 
+    // Public Pusher WebSocket app key used by Kick's public web client (not a private credential).
+    let url = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
     let channel_key = format!("kick:{channel_slug}");
+    let mut cached_chatroom_id: Option<u64> = None;
+    let mut backoff = INITIAL_RECONNECT_DELAY;
 
-    loop {
-        tokio::select! {
-            _ = cancel_rx.changed() => {
-                if *cancel_rx.borrow() {
-                    let _ = write.close().await;
+    while !*cancel_rx.borrow() {
+        let _ = tx.send(AppEvent::Status {
+            stream_id: stream_id.clone(),
+            status: StreamStatus::Connecting,
+        });
+        ctx.request_repaint();
+
+        let chatroom_id = match cached_chatroom_id {
+            Some(id) => id,
+            None => match get_chatroom_id(&channel_slug).await {
+                Ok(id) => {
+                    cached_chatroom_id = Some(id);
+                    id
+                }
+                Err(e) => {
+                    let _ = tx.send(AppEvent::Status {
+                        stream_id: stream_id.clone(),
+                        status: StreamStatus::Error(format!(
+                            "{e} (reintentando en {}s)",
+                            backoff.as_secs()
+                        )),
+                    });
+                    ctx.request_repaint();
+                    if sleep_or_cancel(backoff, &mut cancel_rx).await {
+                        break;
+                    }
+                    backoff = next_backoff(backoff);
+                    continue;
+                }
+            },
+        };
+
+        let ws_stream = match connect_async(url).await {
+            Ok((s, _)) => s,
+            Err(e) => {
+                let _ = tx.send(AppEvent::Status {
+                    stream_id: stream_id.clone(),
+                    status: StreamStatus::Error(format!(
+                        "WebSocket error (reintentando en {}s): {e}",
+                        backoff.as_secs()
+                    )),
+                });
+                ctx.request_repaint();
+                if sleep_or_cancel(backoff, &mut cancel_rx).await {
                     break;
                 }
+                backoff = next_backoff(backoff);
+                continue;
             }
-            msg = read.next() => {
-                match msg {
-                    Some(Ok(Message::Text(text))) => {
-                        if let Ok(val) = serde_json::from_str::<Value>(&text) {
-                            let event = val.get("event").and_then(|e| e.as_str()).unwrap_or("");
-                            match event {
-                                "pusher_internal:subscription_succeeded" => {
-                                    let _ = tx.send(AppEvent::Status {
-                                        stream_id: stream_id.clone(),
-                                        status: StreamStatus::Connected,
-                                    });
-                                    ctx.request_repaint();
-                                }
-                                "pusher:ping" => {
-                                    let pong = json!({ "event": "pusher:pong", "data": {} });
-                                    let _ = write.send(Message::Text(pong.to_string())).await;
-                                }
-                                "App\\Events\\ChatMessageEvent" => {
-                                    let data_val = match val.get("data") {
-                                        Some(Value::String(s)) => serde_json::from_str::<Value>(s).ok(),
-                                        Some(v) => Some(v.clone()),
-                                        None => None,
-                                    };
-                                    if let Some(d) = data_val {
-                                        let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
-                                        if let Some(chat_msg) = parse_kick_message(&d, &emote_map) {
-                                            let _ = tx.send(AppEvent::Message(chat_msg));
-                                            ctx.request_repaint();
+        };
+
+        let (mut write, mut read) = ws_stream.split();
+
+        let subscribe_msg = json!({
+            "event": "pusher:subscribe",
+            "data": {
+                "auth": "",
+                "channel": format!("chatrooms.{chatroom_id}.v2")
+            }
+        });
+
+        if let Err(e) = write.send(Message::Text(subscribe_msg.to_string())).await {
+            let _ = tx.send(AppEvent::Status {
+                stream_id: stream_id.clone(),
+                status: StreamStatus::Error(format!(
+                    "Subscribe error (reintentando en {}s): {e}",
+                    backoff.as_secs()
+                )),
+            });
+            ctx.request_repaint();
+            if sleep_or_cancel(backoff, &mut cancel_rx).await {
+                break;
+            }
+            backoff = next_backoff(backoff);
+            continue;
+        }
+
+        let mut disconnect_reason: Option<String> = None;
+
+        loop {
+            tokio::select! {
+                _ = cancel_rx.changed() => {
+                    if *cancel_rx.borrow() {
+                        let _ = write.close().await;
+                        break;
+                    }
+                }
+                msg = read.next() => {
+                    match msg {
+                        Some(Ok(Message::Text(text))) => {
+                            if let Ok(val) = serde_json::from_str::<Value>(&text) {
+                                let event = val.get("event").and_then(|e| e.as_str()).unwrap_or("");
+                                match event {
+                                    "pusher_internal:subscription_succeeded" => {
+                                        backoff = INITIAL_RECONNECT_DELAY;
+                                        let _ = tx.send(AppEvent::Status {
+                                            stream_id: stream_id.clone(),
+                                            status: StreamStatus::Connected,
+                                        });
+                                        ctx.request_repaint();
+                                    }
+                                    "pusher:ping" => {
+                                        let pong = json!({ "event": "pusher:pong", "data": {} });
+                                        let _ = write.send(Message::Text(pong.to_string())).await;
+                                    }
+                                    "App\\Events\\ChatMessageEvent" => {
+                                        let data_val = match val.get("data") {
+                                            Some(Value::String(s)) => serde_json::from_str::<Value>(s).ok(),
+                                            Some(v) => Some(v.clone()),
+                                            None => None,
+                                        };
+                                        if let Some(d) = data_val {
+                                            let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
+                                            if let Some(chat_msg) = parse_kick_message(&d, &emote_map) {
+                                                let _ = tx.send(AppEvent::Message(chat_msg));
+                                                ctx.request_repaint();
+                                            }
                                         }
                                     }
+                                    _ => {}
                                 }
-                                _ => {}
                             }
                         }
+                        Some(Ok(Message::Ping(data))) => {
+                            let _ = write.send(Message::Pong(data)).await;
+                        }
+                        Some(Ok(Message::Close(_))) | None => {
+                            disconnect_reason = Some("Conexión cerrada por el servidor".to_string());
+                            break;
+                        }
+                        Some(Err(e)) => {
+                            disconnect_reason = Some(format!("Connection error: {e}"));
+                            break;
+                        }
+                        _ => {}
                     }
-                    Some(Ok(Message::Ping(data))) => {
-                        let _ = write.send(Message::Pong(data)).await;
-                    }
-                    Some(Ok(Message::Close(_))) | None => break,
-                    Some(Err(e)) => {
-                        let _ = tx.send(AppEvent::Status {
-                            stream_id,
-                            status: StreamStatus::Error(format!("Connection error: {e}")),
-                        });
-                        ctx.request_repaint();
-                        return;
-                    }
-                    _ => {}
                 }
             }
         }
+
+        if *cancel_rx.borrow() {
+            break;
+        }
+
+        if let Some(reason) = disconnect_reason {
+            let _ = tx.send(AppEvent::Status {
+                stream_id: stream_id.clone(),
+                status: StreamStatus::Error(format!(
+                    "{reason} (reintentando en {}s)",
+                    backoff.as_secs()
+                )),
+            });
+            ctx.request_repaint();
+        }
+
+        if sleep_or_cancel(backoff, &mut cancel_rx).await {
+            break;
+        }
+        backoff = next_backoff(backoff);
     }
 
     let _ = tx.send(AppEvent::Status {
@@ -139,13 +202,16 @@ pub async fn run(
     ctx.request_repaint();
 }
 
-async fn get_chatroom_id(slug: &str) -> Result<u64, String> {
-    if slug.is_empty()
-        || slug.len() > 64
-        || !slug
+fn is_valid_kick_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 64
+        && slug
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-    {
+}
+
+async fn get_chatroom_id(slug: &str) -> Result<u64, String> {
+    if !is_valid_kick_slug(slug) {
         return Err("Invalid Kick channel slug".to_string());
     }
 

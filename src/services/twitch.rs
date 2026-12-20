@@ -6,6 +6,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 use uuid::Uuid;
 
 use crate::emotes::{tokenize_message, EmoteStore};
+use crate::services::{next_backoff, sleep_or_cancel, INITIAL_RECONNECT_DELAY};
 use crate::types::{AppEvent, ChatMessage, EmoteData, Platform, ReplyTo, StreamStatus};
 use crate::utils::ensure_readable_color;
 
@@ -17,108 +18,150 @@ pub async fn run(
     ctx: egui::Context,
     emotes: EmoteStore,
 ) {
-    let _ = tx.send(AppEvent::Status {
-        stream_id: stream_id.clone(),
-        status: StreamStatus::Connecting,
-    });
-    ctx.request_repaint();
-
     let url = "wss://irc-ws.chat.twitch.tv:443";
-    let (ws_stream, _) = match connect_async(url).await {
-        Ok(s) => s,
-        Err(e) => {
-            let _ = tx.send(AppEvent::Status {
-                stream_id,
-                status: StreamStatus::Error(format!("WebSocket error: {e}")),
-            });
-            ctx.request_repaint();
-            return;
-        }
-    };
-
-    let (mut write, mut read) = ws_stream.split();
-
-    let nick = format!("justinfan{}", (Uuid::new_v4().as_u128() % 89999) + 10000);
-    let init_cmds = [
-        "CAP REQ :twitch.tv/tags twitch.tv/commands\r\n".to_string(),
-        "PASS SCHMOOPIIE\r\n".to_string(),
-        format!("NICK {nick}\r\n"),
-        format!("JOIN #{channel}\r\n"),
-    ];
-
-    for cmd in init_cmds {
-        if let Err(e) = write.send(Message::Text(cmd)).await {
-            let _ = tx.send(AppEvent::Status {
-                stream_id,
-                status: StreamStatus::Error(format!("Send error: {e}")),
-            });
-            ctx.request_repaint();
-            return;
-        }
-    }
-
-    let _ = tx.send(AppEvent::Status {
-        stream_id: stream_id.clone(),
-        status: StreamStatus::Connected,
-    });
-    ctx.request_repaint();
-
     let channel_key = format!("twitch:{channel}");
+    let mut backoff = INITIAL_RECONNECT_DELAY;
 
-    loop {
-        tokio::select! {
-            _ = cancel_rx.changed() => {
-                if *cancel_rx.borrow() {
-                    let _ = write.close().await;
+    while !*cancel_rx.borrow() {
+        let _ = tx.send(AppEvent::Status {
+            stream_id: stream_id.clone(),
+            status: StreamStatus::Connecting,
+        });
+        ctx.request_repaint();
+
+        let ws_stream = match connect_async(url).await {
+            Ok((s, _)) => s,
+            Err(e) => {
+                let _ = tx.send(AppEvent::Status {
+                    stream_id: stream_id.clone(),
+                    status: StreamStatus::Error(format!(
+                        "WebSocket error (reintentando en {}s): {e}",
+                        backoff.as_secs()
+                    )),
+                });
+                ctx.request_repaint();
+                if sleep_or_cancel(backoff, &mut cancel_rx).await {
                     break;
                 }
+                backoff = next_backoff(backoff);
+                continue;
             }
-            msg = read.next() => {
-                match msg {
-                    Some(Ok(Message::Text(text))) => {
-                        for line in text.split("\r\n") {
-                            let line = line.trim();
-                            if line.is_empty() { continue; }
-                            if line.starts_with("PING") {
-                                let pong = line.replacen("PING", "PONG", 1);
-                                let _ = write.send(Message::Text(format!("{pong}\r\n"))).await;
-                                continue;
-                            }
-                            if line.contains(" ROOMSTATE ") {
-                                if let Some(room_id) = extract_room_id(line) {
-                                    let _ = tx.send(AppEvent::Metadata {
-                                        stream_id: stream_id.clone(),
-                                        channel_name: None,
-                                        twitch_user_id: Some(room_id),
-                                    });
-                                }
-                                continue;
-                            }
-                            let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
-                            if let Some(chat_msg) = parse_irc_line(line, &emote_map) {
-                                let _ = tx.send(AppEvent::Message(chat_msg));
-                                ctx.request_repaint();
-                            }
-                        }
-                    }
-                    Some(Ok(Message::Ping(data))) => {
-                        let _ = write.send(Message::Pong(data)).await;
-                    }
-                    Some(Ok(Message::Close(_))) | None => {
+        };
+
+        let (mut write, mut read) = ws_stream.split();
+
+        let nick = format!("justinfan{}", (Uuid::new_v4().as_u128() % 89999) + 10000);
+        let init_cmds = [
+            "CAP REQ :twitch.tv/tags twitch.tv/commands\r\n".to_string(),
+            "PASS SCHMOOPIIE\r\n".to_string(),
+            format!("NICK {nick}\r\n"),
+            format!("JOIN #{channel}\r\n"),
+        ];
+
+        let mut init_failed = false;
+        for cmd in init_cmds {
+            if let Err(e) = write.send(Message::Text(cmd)).await {
+                let _ = tx.send(AppEvent::Status {
+                    stream_id: stream_id.clone(),
+                    status: StreamStatus::Error(format!(
+                        "Send error (reintentando en {}s): {e}",
+                        backoff.as_secs()
+                    )),
+                });
+                ctx.request_repaint();
+                init_failed = true;
+                break;
+            }
+        }
+        if init_failed {
+            if sleep_or_cancel(backoff, &mut cancel_rx).await {
+                break;
+            }
+            backoff = next_backoff(backoff);
+            continue;
+        }
+
+        backoff = INITIAL_RECONNECT_DELAY;
+        let _ = tx.send(AppEvent::Status {
+            stream_id: stream_id.clone(),
+            status: StreamStatus::Connected,
+        });
+        ctx.request_repaint();
+
+        let mut disconnect_reason: Option<String> = None;
+
+        loop {
+            tokio::select! {
+                _ = cancel_rx.changed() => {
+                    if *cancel_rx.borrow() {
+                        let _ = write.close().await;
                         break;
                     }
-                    Some(Err(e)) => {
-                        let _ = tx.send(AppEvent::Status {
-                            stream_id,
-                            status: StreamStatus::Error(format!("Connection error: {e}")),
-                        });
-                        ctx.request_repaint();
-                        return;
+                }
+                msg = read.next() => {
+                    match msg {
+                        Some(Ok(Message::Text(text))) => {
+                            for line in text.split("\r\n") {
+                                let line = line.trim();
+                                if line.is_empty() { continue; }
+                                if line.starts_with("PING") {
+                                    let pong = line.replacen("PING", "PONG", 1);
+                                    let _ = write.send(Message::Text(format!("{pong}\r\n"))).await;
+                                    continue;
+                                }
+                                if line.contains(" ROOMSTATE ") {
+                                    if let Some(room_id) = extract_room_id(line) {
+                                        let _ = tx.send(AppEvent::Metadata {
+                                            stream_id: stream_id.clone(),
+                                            channel_name: None,
+                                            twitch_user_id: Some(room_id),
+                                        });
+                                    }
+                                    continue;
+                                }
+                                let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
+                                if let Some(chat_msg) = parse_irc_line(line, &emote_map) {
+                                    let _ = tx.send(AppEvent::Message(chat_msg));
+                                    ctx.request_repaint();
+                                }
+                            }
+                        }
+                        Some(Ok(Message::Ping(data))) => {
+                            let _ = write.send(Message::Pong(data)).await;
+                        }
+                        Some(Ok(Message::Close(_))) | None => {
+                            disconnect_reason = Some("Conexión cerrada por el servidor".to_string());
+                            break;
+                        }
+                        Some(Err(e)) => {
+                            disconnect_reason = Some(format!("Connection error: {e}"));
+                            break;
+                        }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
         }
+
+        if *cancel_rx.borrow() {
+            break;
+        }
+
+        if let Some(reason) = disconnect_reason {
+            let _ = tx.send(AppEvent::Status {
+                stream_id: stream_id.clone(),
+                status: StreamStatus::Error(format!(
+                    "{reason} (reintentando en {}s)",
+                    backoff.as_secs()
+                )),
+            });
+            ctx.request_repaint();
+        }
+
+        if sleep_or_cancel(backoff, &mut cancel_rx).await {
+            break;
+        }
+        backoff = next_backoff(backoff);
     }
 
     let _ = tx.send(AppEvent::Status {

@@ -173,6 +173,28 @@ impl MultiChatApp {
         }
     }
 
+    fn reconnect_stream(&mut self, id: &str, ctx: &egui::Context) {
+        if let Some(cancel) = self.cancels.remove(id) {
+            let _ = cancel.send(true);
+        }
+        let Some(stream) = self.streams.iter_mut().find(|s| s.id == id) else {
+            return;
+        };
+        let Some(parsed) = parse_stream_url(&stream.url) else {
+            return;
+        };
+        stream.status = StreamStatus::Connecting;
+        let cancel_tx = spawn_service(
+            parsed.platform,
+            parsed.channel,
+            stream.id.clone(),
+            self.tx.clone(),
+            ctx.clone(),
+            self.emotes.clone(),
+        );
+        self.cancels.insert(stream.id.clone(), cancel_tx);
+    }
+
     fn persist_config(&self) {
         save_state(&PersistedState {
             settings: self.settings.clone(),
@@ -511,6 +533,7 @@ impl eframe::App for MultiChatApp {
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
                         let mut to_disconnect: Option<String> = None;
+                        let mut to_reconnect: Option<String> = None;
                         for stream in &self.streams {
                             let p_color = platform_color(stream.platform);
                             let status_color = match stream.status {
@@ -544,6 +567,19 @@ impl eframe::App for MultiChatApp {
                                                 .color(TEXT_PRIMARY)
                                                 .size(11.5),
                                         );
+                                        if matches!(
+                                            stream.status,
+                                            StreamStatus::Error(_) | StreamStatus::Disconnected
+                                        ) && ui
+                                            .small_button(
+                                                RichText::new("Reintentar")
+                                                    .color(Color32::from_rgb(0xFB, 0xBF, 0x24))
+                                                    .size(10.5),
+                                            )
+                                            .clicked()
+                                        {
+                                            to_reconnect = Some(stream.id.clone());
+                                        }
                                         if ui
                                             .small_button(RichText::new("×").color(TEXT_MUTED))
                                             .clicked()
@@ -552,6 +588,9 @@ impl eframe::App for MultiChatApp {
                                         }
                                     });
                                 });
+                        }
+                        if let Some(id) = to_reconnect {
+                            self.reconnect_stream(&id, ctx);
                         }
                         if let Some(id) = to_disconnect {
                             self.disconnect_stream(&id);

@@ -2,9 +2,28 @@ pub mod kick;
 pub mod twitch;
 pub mod youtube;
 
+use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 use crate::emotes::EmoteStore;
 use crate::types::{AppEvent, Platform};
+
+pub const INITIAL_RECONNECT_DELAY: Duration = Duration::from_secs(2);
+pub const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(30);
+
+pub fn next_backoff(current: Duration) -> Duration {
+    current.saturating_mul(2).min(MAX_RECONNECT_DELAY)
+}
+
+/// Sleeps for `delay` or returns `true` immediately if cancellation is signaled.
+pub async fn sleep_or_cancel(delay: Duration, cancel_rx: &mut watch::Receiver<bool>) -> bool {
+    if *cancel_rx.borrow() {
+        return true;
+    }
+    tokio::select! {
+        _ = cancel_rx.changed() => *cancel_rx.borrow(),
+        _ = tokio::time::sleep(delay) => *cancel_rx.borrow(),
+    }
+}
 
 pub fn spawn_service(
     platform: Platform,

@@ -64,6 +64,8 @@ pub struct MultiChatApp {
     add_error: Option<String>,
     show_settings_modal: bool,
     auto_scroll: bool,
+    unread_while_paused: usize,
+    total_messages_seen: usize,
     initialized: bool,
     pending_opacity_apply: bool,
     session_start: Instant,
@@ -120,6 +122,8 @@ impl MultiChatApp {
             add_error: None,
             show_settings_modal: false,
             auto_scroll: true,
+            unread_while_paused: 0,
+            total_messages_seen: 0,
             initialized: false,
             pending_opacity_apply: true,
             session_start: Instant::now(),
@@ -211,6 +215,9 @@ impl MultiChatApp {
                     {
                         continue;
                     }
+                    if self.is_user_muted(&msg.author_name) {
+                        continue;
+                    }
                     if self.settings.tts_enabled {
                         let should_read = !self.settings.tts_donations_only || msg.is_donation;
                         if should_read {
@@ -222,6 +229,10 @@ impl MultiChatApp {
                             };
                             self.tts.speak(text);
                         }
+                    }
+                    self.total_messages_seen += 1;
+                    if !self.auto_scroll {
+                        self.unread_while_paused += 1;
                     }
                     self.messages.push(msg);
                     if self.messages.len() > MAX_MESSAGES {
@@ -289,6 +300,61 @@ impl MultiChatApp {
             .any(|w| lower.contains(&w))
     }
 
+    fn is_user_muted(&self, author: &str) -> bool {
+        let lower = author.to_lowercase();
+        self.settings.muted_users.iter().any(|u| u == &lower)
+    }
+
+    fn mute_user(&mut self, author: &str) {
+        let lower = author.trim().to_lowercase();
+        if !lower.is_empty() && !self.settings.muted_users.iter().any(|u| u == &lower) {
+            self.settings.muted_users.push(lower);
+            self.persist_config();
+        }
+    }
+
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        let (ctrl_n, ctrl_k_or_f, ctrl_comma, ctrl_p, esc) = ctx.input(|i| {
+            let cmd = i.modifiers.command;
+            (
+                cmd && i.key_pressed(egui::Key::N),
+                cmd && (i.key_pressed(egui::Key::K) || i.key_pressed(egui::Key::F)),
+                cmd && i.key_pressed(egui::Key::Comma),
+                cmd && i.key_pressed(egui::Key::P),
+                i.key_pressed(egui::Key::Escape),
+            )
+        });
+
+        if ctrl_n {
+            self.add_error = None;
+            self.show_add_modal = true;
+        }
+        if ctrl_k_or_f {
+            self.active_tab = ActiveTab::Chat;
+            ctx.memory_mut(|m| m.request_focus(egui::Id::new("quick_input")));
+        }
+        if ctrl_comma {
+            self.show_settings_modal = !self.show_settings_modal;
+        }
+        if ctrl_p {
+            self.auto_scroll = !self.auto_scroll;
+            if self.auto_scroll {
+                self.unread_while_paused = 0;
+            }
+        }
+        if esc {
+            if self.show_add_modal {
+                self.show_add_modal = false;
+                self.add_error = None;
+            } else if self.show_settings_modal {
+                self.show_settings_modal = false;
+            } else if !self.search_filter.is_empty() {
+                self.search_filter.clear();
+                self.quick_input.clear();
+            }
+        }
+    }
+
     fn platform_msg_count(&self, p: Platform) -> usize {
         self.messages.iter().filter(|m| m.platform == p).count()
     }
@@ -321,6 +387,7 @@ impl eframe::App for MultiChatApp {
         }
 
         self.drain_events(ctx);
+        self.handle_shortcuts(ctx);
 
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
 
@@ -671,9 +738,11 @@ impl eframe::App for MultiChatApp {
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let scroll_label = if self.auto_scroll {
-                            "Auto-scroll"
+                            "Auto-scroll".to_string()
+                        } else if self.unread_while_paused > 0 {
+                            format!("Pausado (+{})", self.unread_while_paused)
                         } else {
-                            "Pausado"
+                            "Pausado".to_string()
                         };
                         if ui
                             .add(
@@ -681,6 +750,8 @@ impl eframe::App for MultiChatApp {
                                     RichText::new(scroll_label)
                                         .color(if self.auto_scroll {
                                             LIVE_GREEN
+                                        } else if self.unread_while_paused > 0 {
+                                            Color32::from_rgb(0xFB, 0xBF, 0x24)
                                         } else {
                                             TEXT_MUTED
                                         })
@@ -690,9 +761,13 @@ impl eframe::App for MultiChatApp {
                                 .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                                 .rounding(Rounding::same(8.0)),
                             )
+                            .on_hover_text("Alternar auto-scroll (Ctrl+P)")
                             .clicked()
                         {
                             self.auto_scroll = !self.auto_scroll;
+                            if self.auto_scroll {
+                                self.unread_while_paused = 0;
+                            }
                         }
                     });
                 });
@@ -703,7 +778,8 @@ impl eframe::App for MultiChatApp {
                     let input_width = (ui.available_width() - 52.0).max(120.0);
                     let resp = ui.add(
                         egui::TextEdit::singleline(&mut self.quick_input)
-                            .hint_text("Filtrar mensajes o pegar URL de stream...")
+                            .id(egui::Id::new("quick_input"))
+                            .hint_text("Filtrar mensajes o pegar URL de stream... (Ctrl+K)")
                             .desired_width(input_width)
                             .margin(egui::Margin::symmetric(12.0, 8.0)),
                     );
@@ -798,6 +874,8 @@ impl eframe::App for MultiChatApp {
                 let font_size = self.settings.font_size;
                 let emote_size = (font_size * 1.55).max(18.0);
                 let mut urls_to_fetch: Vec<String> = Vec::new();
+                let mut action_filter_author: Option<String> = None;
+                let mut action_mute_author: Option<String> = None;
 
                 egui::ScrollArea::vertical()
                     .auto_shrink([false; 2])
@@ -806,6 +884,9 @@ impl eframe::App for MultiChatApp {
                         ui.spacing_mut().item_spacing.y = 6.0;
 
                         for msg in &self.messages {
+                            if self.is_user_muted(&msg.author_name) {
+                                continue;
+                            }
                             if let Some(pf) = self.platform_filter {
                                 if msg.platform != pf {
                                     continue;
@@ -901,12 +982,38 @@ impl eframe::App for MultiChatApp {
                                         }
 
                                         let author_col = parse_hex_color(&msg.author_color);
-                                        ui.label(
-                                            RichText::new(&msg.author_name)
-                                                .color(author_col)
-                                                .strong()
-                                                .size(font_size),
-                                        );
+                                        let author_resp = ui
+                                            .add(
+                                                egui::Label::new(
+                                                    RichText::new(&msg.author_name)
+                                                        .color(author_col)
+                                                        .strong()
+                                                        .size(font_size),
+                                                )
+                                                .sense(egui::Sense::click()),
+                                            )
+                                            .on_hover_text("Clic derecho para acciones");
+                                        author_resp.context_menu(|ui| {
+                                            if !msg.raw_text.is_empty()
+                                                && ui.button("Copiar mensaje").clicked()
+                                            {
+                                                ctx.copy_text(msg.raw_text.clone());
+                                                ui.close_menu();
+                                            }
+                                            if ui.button("Copiar usuario").clicked() {
+                                                ctx.copy_text(msg.author_name.clone());
+                                                ui.close_menu();
+                                            }
+                                            if ui.button("Filtrar por usuario").clicked() {
+                                                action_filter_author =
+                                                    Some(msg.author_name.clone());
+                                                ui.close_menu();
+                                            }
+                                            if ui.button("Silenciar usuario").clicked() {
+                                                action_mute_author = Some(msg.author_name.clone());
+                                                ui.close_menu();
+                                            }
+                                        });
 
                                         if let Some(ref don) = msg.donation_text {
                                             ui.label(
@@ -976,6 +1083,14 @@ impl eframe::App for MultiChatApp {
                                 });
                         }
                     });
+
+                if let Some(author) = action_filter_author {
+                    self.quick_input = author.clone();
+                    self.search_filter = author.to_lowercase();
+                }
+                if let Some(author) = action_mute_author {
+                    self.mute_user(&author);
+                }
 
                 for url in urls_to_fetch {
                     if !self.emote_cache.contains_key(&url) {
@@ -1143,6 +1258,45 @@ impl eframe::App for MultiChatApp {
                     {
                         changed = true;
                     }
+
+                    if !self.settings.muted_users.is_empty() {
+                        ui.separator();
+                        ui.label(format!(
+                            "Usuarios silenciados ({}):",
+                            self.settings.muted_users.len()
+                        ));
+                        let mut to_unmute: Option<String> = None;
+                        ui.horizontal_wrapped(|ui| {
+                            for muted in &self.settings.muted_users {
+                                egui::Frame::none()
+                                    .fill(BG_CARD)
+                                    .rounding(Rounding::same(8.0))
+                                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                                    .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                RichText::new(muted)
+                                                    .color(TEXT_PRIMARY)
+                                                    .size(11.5),
+                                            );
+                                            if ui
+                                                .small_button(
+                                                    RichText::new("×").color(TEXT_MUTED),
+                                                )
+                                                .clicked()
+                                            {
+                                                to_unmute = Some(muted.clone());
+                                            }
+                                        });
+                                    });
+                            }
+                        });
+                        if let Some(u) = to_unmute {
+                            self.settings.muted_users.retain(|m| m != &u);
+                            changed = true;
+                        }
+                    }
                 });
 
             if changed {
@@ -1157,76 +1311,241 @@ impl eframe::App for MultiChatApp {
 
 impl MultiChatApp {
     fn render_stats_view(&self, ui: &mut egui::Ui) {
-        ui.label(
-            RichText::new("Estadísticas de la sesión")
-                .color(TEXT_PRIMARY)
-                .size(20.0)
-                .strong(),
-        );
-        ui.add_space(12.0);
+        egui::ScrollArea::vertical()
+            .auto_shrink([false; 2])
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new("Estadísticas de la sesión")
+                        .color(TEXT_PRIMARY)
+                        .size(20.0)
+                        .strong(),
+                );
+                ui.add_space(12.0);
 
-        ui.horizontal(|ui| {
-            let cards = [
-                ("Total mensajes", format!("{}", self.messages.len()), ACCENT_VIOLET),
-                (
-                    "Twitch",
-                    format!("{}", self.platform_msg_count(Platform::Twitch)),
-                    platform_color(Platform::Twitch),
-                ),
-                (
-                    "YouTube",
-                    format!("{}", self.platform_msg_count(Platform::YouTube)),
-                    platform_color(Platform::YouTube),
-                ),
-                (
-                    "Kick",
-                    format!("{}", self.platform_msg_count(Platform::Kick)),
-                    platform_color(Platform::Kick),
-                ),
-            ];
-            for (title, val, col) in cards {
+                let elapsed_mins = (self.session_start.elapsed().as_secs_f64() / 60.0).max(1.0 / 60.0);
+                let msgs_per_min = if self.total_messages_seen == 0 {
+                    0.0
+                } else {
+                    (self.total_messages_seen as f64) / elapsed_mins
+                };
+                let donations_count = self.messages.iter().filter(|m| m.is_donation).count();
+
+                let mut chatter_counts: HashMap<(Platform, String), (String, usize)> = HashMap::new();
+                for msg in &self.messages {
+                    let key = (msg.platform, msg.author_name.to_lowercase());
+                    let entry = chatter_counts
+                        .entry(key)
+                        .or_insert_with(|| (msg.author_name.clone(), 0));
+                    entry.1 += 1;
+                }
+                let unique_chatters = chatter_counts.len();
+
+                ui.horizontal_wrapped(|ui| {
+                    let kpis = [
+                        (
+                            "Mensajes totales",
+                            format!("{}", self.total_messages_seen),
+                            ACCENT_VIOLET,
+                        ),
+                        (
+                            "Mensajes / min",
+                            format!("{msgs_per_min:.1}"),
+                            Color32::from_rgb(0x38, 0xBD, 0xF8),
+                        ),
+                        (
+                            "Usuarios únicos",
+                            format!("{unique_chatters}"),
+                            LIVE_GREEN,
+                        ),
+                        (
+                            "Donaciones / Subs",
+                            format!("{donations_count}"),
+                            Color32::from_rgb(0xFB, 0xBF, 0x24),
+                        ),
+                    ];
+                    for (title, val, col) in kpis {
+                        egui::Frame::none()
+                            .fill(BG_CARD)
+                            .rounding(Rounding::same(12.0))
+                            .stroke(Stroke::new(1.0_f32, col))
+                            .inner_margin(egui::Margin::same(14.0))
+                            .show(ui, |ui| {
+                                ui.set_min_width(148.0);
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new(title).color(TEXT_MUTED).size(12.0));
+                                    ui.label(
+                                        RichText::new(val)
+                                            .color(TEXT_PRIMARY)
+                                            .size(24.0)
+                                            .strong(),
+                                    );
+                                });
+                            });
+                    }
+                });
+
+                ui.add_space(16.0);
+
+                let tw_count = self.platform_msg_count(Platform::Twitch);
+                let yt_count = self.platform_msg_count(Platform::YouTube);
+                let kick_count = self.platform_msg_count(Platform::Kick);
+                let buffered_total = (tw_count + yt_count + kick_count).max(1) as f32;
+
                 egui::Frame::none()
                     .fill(BG_CARD)
                     .rounding(Rounding::same(12.0))
-                    .stroke(Stroke::new(1.0_f32, col))
-                    .inner_margin(egui::Margin::same(16.0))
+                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                    .inner_margin(egui::Margin::same(14.0))
                     .show(ui, |ui| {
-                        ui.set_min_width(140.0);
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(title).color(TEXT_MUTED).size(12.5));
-                            ui.label(RichText::new(val).color(TEXT_PRIMARY).size(26.0).strong());
-                        });
-                    });
-            }
-        });
-
-        ui.add_space(20.0);
-        ui.label(
-            RichText::new(format!("Streams conectados ({})", self.streams.len()))
-                .color(TEXT_PRIMARY)
-                .size(16.0)
-                .strong(),
-        );
-        ui.add_space(8.0);
-        for s in &self.streams {
-            egui::Frame::none()
-                .fill(BG_CARD)
-                .rounding(Rounding::same(10.0))
-                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
-                .inner_margin(egui::Margin::symmetric(12.0, 8.0))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let p_col = platform_color(s.platform);
+                        ui.set_width(ui.available_width());
                         ui.label(
-                            RichText::new(s.platform.short_label())
-                                .color(p_col)
+                            RichText::new("Distribución por plataforma")
+                                .color(TEXT_PRIMARY)
+                                .size(14.5)
                                 .strong(),
                         );
-                        ui.label(RichText::new(&s.channel_name).color(TEXT_PRIMARY));
-                        ui.label(RichText::new(&s.url).color(TEXT_MUTED).size(11.5));
+                        ui.add_space(8.0);
+
+                        let bar_height = 14.0;
+                        let (rect, _) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), bar_height),
+                            egui::Sense::hover(),
+                        );
+                        let painter = ui.painter();
+                        painter.rect_filled(rect, Rounding::same(6.0), BG_INPUT);
+
+                        if tw_count + yt_count + kick_count > 0 {
+                            let mut cursor_x = rect.min.x;
+                            for (platform, count) in [
+                                (Platform::Twitch, tw_count),
+                                (Platform::YouTube, yt_count),
+                                (Platform::Kick, kick_count),
+                            ] {
+                                if count == 0 {
+                                    continue;
+                                }
+                                let seg_w = rect.width() * (count as f32 / buffered_total);
+                                let seg_rect = egui::Rect::from_min_max(
+                                    egui::pos2(cursor_x, rect.min.y),
+                                    egui::pos2((cursor_x + seg_w).min(rect.max.x), rect.max.y),
+                                );
+                                painter.rect_filled(
+                                    seg_rect,
+                                    Rounding::same(4.0),
+                                    platform_color(platform),
+                                );
+                                cursor_x += seg_w;
+                            }
+                        }
+
+                        ui.add_space(8.0);
+                        ui.horizontal_wrapped(|ui| {
+                            for (name, platform, count) in [
+                                ("Twitch", Platform::Twitch, tw_count),
+                                ("YouTube", Platform::YouTube, yt_count),
+                                ("Kick", Platform::Kick, kick_count),
+                            ] {
+                                let pct = if tw_count + yt_count + kick_count == 0 {
+                                    0.0
+                                } else {
+                                    (count as f32 / buffered_total) * 100.0
+                                };
+                                ui.label(
+                                    RichText::new("●")
+                                        .color(platform_color(platform))
+                                        .size(11.0),
+                                );
+                                ui.label(
+                                    RichText::new(format!("{name}: {count} ({pct:.0}%)"))
+                                        .color(TEXT_PRIMARY)
+                                        .size(12.5),
+                                );
+                                ui.add_space(10.0);
+                            }
+                        });
                     });
-                });
-        }
+
+                ui.add_space(16.0);
+
+                let mut top_chatters: Vec<(Platform, String, usize)> = chatter_counts
+                    .into_iter()
+                    .map(|((p, _), (display, count))| (p, display, count))
+                    .collect();
+                top_chatters.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
+                top_chatters.truncate(5);
+
+                if !top_chatters.is_empty() {
+                    ui.label(
+                        RichText::new("Top 5 usuarios más activos")
+                            .color(TEXT_PRIMARY)
+                            .size(15.5)
+                            .strong(),
+                    );
+                    ui.add_space(8.0);
+                    for (idx, (platform, name, count)) in top_chatters.iter().enumerate() {
+                        egui::Frame::none()
+                            .fill(BG_CARD)
+                            .rounding(Rounding::same(10.0))
+                            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                            .inner_margin(egui::Margin::symmetric(12.0, 7.0))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new(format!("#{}", idx + 1))
+                                            .color(TEXT_MUTED)
+                                            .strong(),
+                                    );
+                                    ui.label(
+                                        RichText::new(platform.short_label())
+                                            .color(platform_color(*platform))
+                                            .strong(),
+                                    );
+                                    ui.label(RichText::new(name).color(TEXT_PRIMARY).strong());
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.label(
+                                                RichText::new(format!("{count} msgs"))
+                                                    .color(TEXT_MUTED)
+                                                    .size(12.0),
+                                            );
+                                        },
+                                    );
+                                });
+                            });
+                    }
+                    ui.add_space(16.0);
+                }
+
+                ui.label(
+                    RichText::new(format!("Streams conectados ({})", self.streams.len()))
+                        .color(TEXT_PRIMARY)
+                        .size(15.5)
+                        .strong(),
+                );
+                ui.add_space(8.0);
+                for s in &self.streams {
+                    egui::Frame::none()
+                        .fill(BG_CARD)
+                        .rounding(Rounding::same(10.0))
+                        .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let p_col = platform_color(s.platform);
+                                ui.label(
+                                    RichText::new(s.platform.short_label())
+                                        .color(p_col)
+                                        .strong(),
+                                );
+                                ui.label(RichText::new(&s.channel_name).color(TEXT_PRIMARY));
+                                ui.label(RichText::new(&s.url).color(TEXT_MUTED).size(11.5));
+                            });
+                        });
+                }
+            });
     }
 }
 

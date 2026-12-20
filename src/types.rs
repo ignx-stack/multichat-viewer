@@ -89,6 +89,7 @@ pub struct AppSettings {
     pub highlight_words: String,
     pub ignore_bot_commands: bool,
     pub show_timestamps: bool,
+    pub muted_users: Vec<String>,
 }
 
 impl Default for AppSettings {
@@ -102,6 +103,7 @@ impl Default for AppSettings {
             highlight_words: String::new(),
             ignore_bot_commands: false,
             show_timestamps: true,
+            muted_users: Vec::new(),
         }
     }
 }

@@ -9,7 +9,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 use crate::emotes::{tokenize_message, EmoteStore};
 use crate::services::{next_backoff, sleep_or_cancel, INITIAL_RECONNECT_DELAY};
 use crate::types::{AppEvent, ChatMessage, EmoteData, Platform, ReplyTo, StreamStatus};
-use crate::utils::ensure_readable_color;
+use crate::utils::{ensure_readable_color, hash_color};
 
 pub async fn run(
     channel_slug: String,
@@ -140,14 +140,25 @@ pub async fn run(
                                         let _ = write.send(Message::Text(pong.to_string())).await;
                                     }
                                     "App\\Events\\ChatMessageEvent" => {
-                                        let data_val = match val.get("data") {
-                                            Some(Value::String(s)) => serde_json::from_str::<Value>(s).ok(),
-                                            Some(v) => Some(v.clone()),
-                                            None => None,
-                                        };
-                                        if let Some(d) = data_val {
+                                        if let Some(d) = parse_pusher_data(&val) {
                                             let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
                                             if let Some(chat_msg) = parse_kick_message(&d, &emote_map) {
+                                                let _ = tx.send(AppEvent::Message(chat_msg));
+                                                ctx.request_repaint();
+                                            }
+                                        }
+                                    }
+                                    "App\\Events\\SubscriptionEvent" => {
+                                        if let Some(d) = parse_pusher_data(&val) {
+                                            if let Some(chat_msg) = parse_kick_subscription(&d) {
+                                                let _ = tx.send(AppEvent::Message(chat_msg));
+                                                ctx.request_repaint();
+                                            }
+                                        }
+                                    }
+                                    "App\\Events\\GiftedSubscriptionsEvent" => {
+                                        if let Some(d) = parse_pusher_data(&val) {
+                                            if let Some(chat_msg) = parse_kick_gifted_subscriptions(&d) {
                                                 let _ = tx.send(AppEvent::Message(chat_msg));
                                                 ctx.request_repaint();
                                             }
@@ -319,5 +330,76 @@ fn parse_kick_message(
         is_donation: false,
         donation_text: None,
         reply_to,
+    })
+}
+
+fn parse_pusher_data(val: &Value) -> Option<Value> {
+    match val.get("data") {
+        Some(Value::String(s)) => serde_json::from_str::<Value>(s).ok(),
+        Some(v) => Some(v.clone()),
+        None => None,
+    }
+}
+
+fn parse_kick_subscription(data: &Value) -> Option<ChatMessage> {
+    let username = data
+        .get("username")
+        .and_then(|u| u.as_str())
+        .filter(|s| !s.trim().is_empty())?
+        .to_string();
+    let months = data.get("months").and_then(|m| m.as_u64()).unwrap_or(1);
+    let donation_text = if months > 1 {
+        format!("se ha resuscrito ({months} meses)")
+    } else {
+        "se ha suscrito".to_string()
+    };
+
+    Some(ChatMessage {
+        platform: Platform::Kick,
+        author_color: hash_color(&username),
+        author_name: username,
+        is_owner: false,
+        is_moderator: false,
+        tokens: Vec::new(),
+        raw_text: String::new(),
+        timestamp: Local::now(),
+        is_donation: true,
+        donation_text: Some(donation_text),
+        reply_to: None,
+    })
+}
+
+fn parse_kick_gifted_subscriptions(data: &Value) -> Option<ChatMessage> {
+    let gifter = data
+        .get("gifter_username")
+        .and_then(|u| u.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Anónimo")
+        .to_string();
+
+    let recipients: Vec<&str> = data
+        .get("gifted_usernames")
+        .and_then(|a| a.as_array())
+        .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
+        .unwrap_or_default();
+
+    let donation_text = match recipients.len() {
+        0 => "ha regalado una suscripción".to_string(),
+        1 => format!("ha regalado 1 suscripción a {}", recipients[0]),
+        n => format!("ha regalado {n} suscripciones"),
+    };
+
+    Some(ChatMessage {
+        platform: Platform::Kick,
+        author_color: hash_color(&gifter),
+        author_name: gifter,
+        is_owner: false,
+        is_moderator: false,
+        tokens: Vec::new(),
+        raw_text: String::new(),
+        timestamp: Local::now(),
+        is_donation: true,
+        donation_text: Some(donation_text),
+        reply_to: None,
     })
 }

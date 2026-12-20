@@ -151,11 +151,9 @@ pub async fn run(
                     if let Some(actions) = actions {
                         let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
                         for action in actions {
-                            if let Some(item) = action.pointer("/addChatItemAction/item/liveChatTextMessageRenderer") {
-                                if let Some(chat_msg) = parse_yt_message(item, &emote_map) {
-                                    let _ = tx.send(AppEvent::Message(chat_msg));
-                                    ctx.request_repaint();
-                                }
+                            if let Some(chat_msg) = parse_yt_action(action, &emote_map) {
+                                let _ = tx.send(AppEvent::Message(chat_msg));
+                                ctx.request_repaint();
                             }
                         }
                     }
@@ -250,19 +248,33 @@ fn extract_live_chat_data(html: &str) -> Result<(Option<String>, String), String
     Ok((Some(continuation), api_key))
 }
 
-fn parse_yt_message(
-    item: &Value,
+fn parse_yt_action(
+    action: &Value,
     emote_map: &HashMap<String, EmoteData>,
 ) -> Option<ChatMessage> {
-    let author_name = item
-        .pointer("/authorName/simpleText")
-        .and_then(|a| a.as_str())
-        .unwrap_or("Unknown")
-        .to_string();
+    let item = action.pointer("/addChatItemAction/item")?;
+    if let Some(msg) = item.get("liveChatTextMessageRenderer") {
+        return parse_yt_message(msg, emote_map);
+    }
+    if let Some(paid) = item.get("liveChatPaidMessageRenderer") {
+        return parse_yt_paid_message(paid, emote_map);
+    }
+    if let Some(sticker) = item.get("liveChatPaidStickerRenderer") {
+        return parse_yt_paid_sticker(sticker);
+    }
+    if let Some(member) = item.get("liveChatMembershipItemRenderer") {
+        return parse_yt_membership(member, emote_map);
+    }
+    None
+}
 
+fn extract_yt_runs(
+    runs: Option<&Vec<Value>>,
+    emote_map: &HashMap<String, EmoteData>,
+) -> (String, Vec<MessageToken>) {
     let mut raw_text = String::new();
     let mut tokens = Vec::new();
-    if let Some(runs) = item.pointer("/message/runs").and_then(|r| r.as_array()) {
+    if let Some(runs) = runs {
         for run in runs {
             if let Some(t) = run.get("text").and_then(|t| t.as_str()) {
                 raw_text.push_str(t);
@@ -289,7 +301,26 @@ fn parse_yt_message(
             }
         }
     }
+    (raw_text, tokens)
+}
 
+fn extract_yt_plain_text(val: &Value) -> String {
+    if let Some(simple) = val.get("simpleText").and_then(|s| s.as_str()) {
+        return simple.to_string();
+    }
+    if let Some(runs) = val.get("runs").and_then(|r| r.as_array()) {
+        let mut out = String::new();
+        for run in runs {
+            if let Some(t) = run.get("text").and_then(|t| t.as_str()) {
+                out.push_str(t);
+            }
+        }
+        return out;
+    }
+    String::new()
+}
+
+fn extract_yt_badges(item: &Value) -> (bool, bool) {
     let mut is_owner = false;
     let mut is_moderator = false;
 
@@ -308,6 +339,23 @@ fn parse_yt_message(
         }
     }
 
+    (is_owner, is_moderator)
+}
+
+fn parse_yt_message(
+    item: &Value,
+    emote_map: &HashMap<String, EmoteData>,
+) -> Option<ChatMessage> {
+    let author_name = item
+        .pointer("/authorName/simpleText")
+        .and_then(|a| a.as_str())
+        .unwrap_or("Unknown")
+        .to_string();
+
+    let (raw_text, tokens) =
+        extract_yt_runs(item.pointer("/message/runs").and_then(|r| r.as_array()), emote_map);
+    let (is_owner, is_moderator) = extract_yt_badges(item);
+
     Some(ChatMessage {
         platform: Platform::YouTube,
         author_name: author_name.clone(),
@@ -319,6 +367,128 @@ fn parse_yt_message(
         timestamp: Local::now(),
         is_donation: false,
         donation_text: None,
+        reply_to: None,
+    })
+}
+
+fn parse_yt_paid_message(
+    item: &Value,
+    emote_map: &HashMap<String, EmoteData>,
+) -> Option<ChatMessage> {
+    let author_name = item
+        .pointer("/authorName/simpleText")
+        .and_then(|a| a.as_str())
+        .unwrap_or("Unknown")
+        .to_string();
+    let amount = item
+        .pointer("/purchaseAmountText/simpleText")
+        .and_then(|a| a.as_str())
+        .unwrap_or("")
+        .trim();
+    let donation_text = if amount.is_empty() {
+        "Super Chat".to_string()
+    } else {
+        format!("Super Chat {amount}")
+    };
+
+    let (raw_text, tokens) =
+        extract_yt_runs(item.pointer("/message/runs").and_then(|r| r.as_array()), emote_map);
+    let (is_owner, is_moderator) = extract_yt_badges(item);
+
+    Some(ChatMessage {
+        platform: Platform::YouTube,
+        author_name: author_name.clone(),
+        author_color: hash_color(&author_name),
+        is_owner,
+        is_moderator,
+        tokens,
+        raw_text,
+        timestamp: Local::now(),
+        is_donation: true,
+        donation_text: Some(donation_text),
+        reply_to: None,
+    })
+}
+
+fn parse_yt_paid_sticker(item: &Value) -> Option<ChatMessage> {
+    let author_name = item
+        .pointer("/authorName/simpleText")
+        .and_then(|a| a.as_str())
+        .unwrap_or("Unknown")
+        .to_string();
+    let amount = item
+        .pointer("/purchaseAmountText/simpleText")
+        .and_then(|a| a.as_str())
+        .unwrap_or("")
+        .trim();
+    let donation_text = if amount.is_empty() {
+        "Super Sticker".to_string()
+    } else {
+        format!("Super Sticker {amount}")
+    };
+    let sticker_label = item
+        .pointer("/sticker/accessibility/accessibilityData/label")
+        .and_then(|l| l.as_str())
+        .unwrap_or("")
+        .to_string();
+    let tokens = if sticker_label.is_empty() {
+        Vec::new()
+    } else {
+        vec![MessageToken::Text(sticker_label.clone())]
+    };
+    let (is_owner, is_moderator) = extract_yt_badges(item);
+
+    Some(ChatMessage {
+        platform: Platform::YouTube,
+        author_name: author_name.clone(),
+        author_color: hash_color(&author_name),
+        is_owner,
+        is_moderator,
+        tokens,
+        raw_text: sticker_label,
+        timestamp: Local::now(),
+        is_donation: true,
+        donation_text: Some(donation_text),
+        reply_to: None,
+    })
+}
+
+fn parse_yt_membership(
+    item: &Value,
+    emote_map: &HashMap<String, EmoteData>,
+) -> Option<ChatMessage> {
+    let author_name = item
+        .pointer("/authorName/simpleText")
+        .and_then(|a| a.as_str())
+        .unwrap_or("Unknown")
+        .to_string();
+
+    let header = item
+        .get("headerPrimaryText")
+        .map(extract_yt_plain_text)
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            item.get("headerSubtext")
+                .map(extract_yt_plain_text)
+                .filter(|s| !s.trim().is_empty())
+        })
+        .unwrap_or_else(|| "se ha hecho miembro".to_string());
+
+    let (raw_text, tokens) =
+        extract_yt_runs(item.pointer("/message/runs").and_then(|r| r.as_array()), emote_map);
+    let (is_owner, is_moderator) = extract_yt_badges(item);
+
+    Some(ChatMessage {
+        platform: Platform::YouTube,
+        author_name: author_name.clone(),
+        author_color: hash_color(&author_name),
+        is_owner,
+        is_moderator,
+        tokens,
+        raw_text,
+        timestamp: Local::now(),
+        is_donation: true,
+        donation_text: Some(header),
         reply_to: None,
     })
 }

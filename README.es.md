@@ -9,6 +9,8 @@
 
 Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los chats en directo de **Twitch**, **YouTube** y **Kick** en una sola ventana, sin iniciar sesión ni configurar claves OAuth.
 
+![MultiChat Viewer](assets/screenshot.png)
+
 ## Soporte por plataforma
 
 | Función | Twitch | YouTube Live | Kick |
@@ -56,6 +58,9 @@ Necesitas [Rust](https://rustup.rs/) (edición 2021):
 # Ejecutar tests unitarios y Clippy
 cargo test
 cargo clippy --all-targets -- -D warnings
+
+# Probar la interfaz sin conexión con mensajes de ejemplo
+cargo run -- --demo
 
 # Compilar binario release
 cargo build --release

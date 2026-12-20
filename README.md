@@ -9,6 +9,8 @@ English | [Español](README.es.md)
 
 Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **YouTube**, and **Kick** live chats in a single dark-mode window—no login or OAuth keys required.
 
+![MultiChat Viewer](assets/screenshot.png)
+
 ## Platform Support
 
 | Feature | Twitch | YouTube Live | Kick |
@@ -56,6 +58,9 @@ Requires [Rust](https://rustup.rs/) (2021 edition):
 # Run unit tests and lints
 cargo test
 cargo clippy --all-targets -- -D warnings
+
+# Preview the UI offline with sample multi-platform messages
+cargo run -- --demo
 
 # Build release binary
 cargo build --release

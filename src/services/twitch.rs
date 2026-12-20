@@ -330,3 +330,56 @@ fn parse_irc_line(
         reply_to,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::MessageToken;
+
+    #[test]
+    fn parses_privmsg_with_badges_reply_and_emotes() {
+        let line = "@badges=broadcaster/1;color=#FF0000;display-name=Ibai;emotes=25:5-9;mod=0;reply-parent-display-name=Viewer;reply-parent-msg-body=hola\\smundo :ibai!ibai@ibai.tmi.twitch.tv PRIVMSG #ibai :hola Kappa";
+        let msg = parse_irc_line(line, &HashMap::new()).expect("valid PRIVMSG");
+        assert_eq!(msg.platform, Platform::Twitch);
+        assert_eq!(msg.author_name, "Ibai");
+        assert_eq!(msg.author_color, "#FF0000");
+        assert!(msg.is_owner);
+        assert!(!msg.is_moderator);
+        assert!(!msg.is_donation);
+        assert_eq!(msg.raw_text, "hola Kappa");
+        assert!(matches!(&msg.tokens[1], MessageToken::Emote(e) if e.name == "Kappa"));
+        let reply = msg.reply_to.expect("expected reply");
+        assert_eq!(reply.user, "Viewer");
+        assert_eq!(reply.text, "hola mundo");
+    }
+
+    #[test]
+    fn parses_bits_and_usernotice_subscriptions() {
+        let bits_line = "@bits=500;display-name=Supporter :sup!sup@sup.tmi.twitch.tv PRIVMSG #chan :Cheer500 vamos!";
+        let bits_msg = parse_irc_line(bits_line, &HashMap::new()).expect("bits msg");
+        assert!(bits_msg.is_donation);
+        assert_eq!(bits_msg.donation_text.as_deref(), Some("ha enviado 500 bits"));
+
+        let resub_line = "@display-name=SubUser;msg-id=resub;msg-param-cumulative-months=6;msg-param-sub-plan=Prime :tmi.twitch.tv USERNOTICE #chan :feliz directo";
+        let resub_msg = parse_irc_line(resub_line, &HashMap::new()).expect("resub msg");
+        assert!(resub_msg.is_donation);
+        assert_eq!(
+            resub_msg.donation_text.as_deref(),
+            Some("se ha resuscrito (6 meses) con Prime")
+        );
+
+        let gift_line = "@display-name=Gifter;msg-id=subgift;msg-param-recipient-display-name=Lucky;msg-param-sub-plan=1000 :tmi.twitch.tv USERNOTICE #chan";
+        let gift_msg = parse_irc_line(gift_line, &HashMap::new()).expect("gift msg");
+        assert!(gift_msg.is_donation);
+        assert_eq!(
+            gift_msg.donation_text.as_deref(),
+            Some("ha regalado una suscripcion Tier 1 a Lucky")
+        );
+    }
+
+    #[test]
+    fn extracts_room_id_from_roomstate() {
+        let line = "@emote-only=0;room-id=12345678;slow=0 :tmi.twitch.tv ROOMSTATE #channel";
+        assert_eq!(extract_room_id(line).as_deref(), Some("12345678"));
+    }
+}

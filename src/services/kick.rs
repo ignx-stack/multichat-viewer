@@ -403,3 +403,70 @@ fn parse_kick_gifted_subscriptions(data: &Value) -> Option<ChatMessage> {
         reply_to: None,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::MessageToken;
+
+    #[test]
+    fn parses_kick_chat_message_with_badges_and_reply() {
+        let payload = json!({
+            "type": "reply",
+            "content": "buena jugada [emote:42:Pog]",
+            "sender": {
+                "username": "KickMod",
+                "identity": {
+                    "color": "#53FC18",
+                    "badges": [{ "type": "moderator" }]
+                }
+            },
+            "replied_to": {
+                "sender": { "username": "OriginalUser" },
+                "content": "mira esto"
+            }
+        });
+
+        let msg = parse_kick_message(&payload, &HashMap::new()).expect("valid kick msg");
+        assert_eq!(msg.platform, Platform::Kick);
+        assert_eq!(msg.author_name, "KickMod");
+        assert!(msg.is_moderator);
+        assert!(!msg.is_owner);
+        assert!(matches!(&msg.tokens[1], MessageToken::Emote(e) if e.name == "Pog"));
+        let reply = msg.reply_to.expect("expected reply");
+        assert_eq!(reply.user, "OriginalUser");
+        assert_eq!(reply.text, "mira esto");
+    }
+
+    #[test]
+    fn parses_kick_subscriptions_and_gifts() {
+        let sub = parse_kick_subscription(&json!({ "username": "Alice", "months": 1 })).unwrap();
+        assert!(sub.is_donation);
+        assert_eq!(sub.author_name, "Alice");
+        assert_eq!(sub.donation_text.as_deref(), Some("se ha suscrito"));
+
+        let resub = parse_kick_subscription(&json!({ "username": "Bob", "months": 4 })).unwrap();
+        assert_eq!(resub.donation_text.as_deref(), Some("se ha resuscrito (4 meses)"));
+
+        let gift1 = parse_kick_gifted_subscriptions(&json!({
+            "gifter_username": "Patron",
+            "gifted_usernames": ["LuckyOne"]
+        }))
+        .unwrap();
+        assert!(gift1.is_donation);
+        assert_eq!(
+            gift1.donation_text.as_deref(),
+            Some("ha regalado 1 suscripción a LuckyOne")
+        );
+
+        let gift5 = parse_kick_gifted_subscriptions(&json!({
+            "gifter_username": "Whale",
+            "gifted_usernames": ["u1", "u2", "u3", "u4", "u5"]
+        }))
+        .unwrap();
+        assert_eq!(
+            gift5.donation_text.as_deref(),
+            Some("ha regalado 5 suscripciones")
+        );
+    }
+}

@@ -45,3 +45,24 @@ pub fn spawn_service(
 
     cancel_tx
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backoff_doubles_and_caps_at_max() {
+        let mut d = INITIAL_RECONNECT_DELAY;
+        assert_eq!(d, Duration::from_secs(2));
+        d = next_backoff(d);
+        assert_eq!(d, Duration::from_secs(4));
+        d = next_backoff(d);
+        assert_eq!(d, Duration::from_secs(8));
+        d = next_backoff(d);
+        assert_eq!(d, Duration::from_secs(16));
+        d = next_backoff(d);
+        assert_eq!(d, MAX_RECONNECT_DELAY);
+        d = next_backoff(d);
+        assert_eq!(d, MAX_RECONNECT_DELAY);
+    }
+}

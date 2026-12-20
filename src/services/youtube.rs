@@ -492,3 +492,105 @@ fn parse_yt_membership(
         reply_to: None,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_youtube_text_message_with_emoji_and_badges() {
+        let action = json!({
+            "addChatItemAction": {
+                "item": {
+                    "liveChatTextMessageRenderer": {
+                        "authorName": { "simpleText": "ChannelOwner" },
+                        "authorBadges": [
+                            { "liveChatAuthorBadgeRenderer": { "tooltip": "Owner" } }
+                        ],
+                        "message": {
+                            "runs": [
+                                { "text": "Hola " },
+                                {
+                                    "emoji": {
+                                        "shortcuts": [":fire:"],
+                                        "image": {
+                                            "thumbnails": [{ "url": "https://yt3.ggpht.com/fire=w24-h24" }]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        });
+
+        let msg = parse_yt_action(&action, &HashMap::new()).expect("valid YT message");
+        assert_eq!(msg.platform, Platform::YouTube);
+        assert_eq!(msg.author_name, "ChannelOwner");
+        assert!(msg.is_owner);
+        assert!(!msg.is_donation);
+        assert_eq!(msg.raw_text, "Hola :fire:");
+        assert!(matches!(&msg.tokens[1], MessageToken::Emote(e) if e.name == ":fire:"));
+    }
+
+    #[test]
+    fn parses_youtube_super_chat_sticker_and_membership() {
+        let super_chat = json!({
+            "addChatItemAction": {
+                "item": {
+                    "liveChatPaidMessageRenderer": {
+                        "authorName": { "simpleText": "Donor" },
+                        "purchaseAmountText": { "simpleText": "$10.00" },
+                        "message": { "runs": [{ "text": "Grande!" }] }
+                    }
+                }
+            }
+        });
+        let sc = parse_yt_action(&super_chat, &HashMap::new()).expect("super chat");
+        assert!(sc.is_donation);
+        assert_eq!(sc.donation_text.as_deref(), Some("Super Chat $10.00"));
+        assert_eq!(sc.raw_text, "Grande!");
+
+        let sticker = json!({
+            "addChatItemAction": {
+                "item": {
+                    "liveChatPaidStickerRenderer": {
+                        "authorName": { "simpleText": "StickerFan" },
+                        "purchaseAmountText": { "simpleText": "€5.00" },
+                        "sticker": { "accessibility": { "accessibilityData": { "label": "GG Pear" } } }
+                    }
+                }
+            }
+        });
+        let st = parse_yt_action(&sticker, &HashMap::new()).expect("super sticker");
+        assert!(st.is_donation);
+        assert_eq!(st.donation_text.as_deref(), Some("Super Sticker €5.00"));
+        assert_eq!(st.raw_text, "GG Pear");
+
+        let member = json!({
+            "addChatItemAction": {
+                "item": {
+                    "liveChatMembershipItemRenderer": {
+                        "authorName": { "simpleText": "NewMember" },
+                        "headerSubtext": { "runs": [{ "text": "Welcome to Tier 1!" }] }
+                    }
+                }
+            }
+        });
+        let mb = parse_yt_action(&member, &HashMap::new()).expect("membership");
+        assert!(mb.is_donation);
+        assert_eq!(mb.donation_text.as_deref(), Some("Welcome to Tier 1!"));
+    }
+
+    #[test]
+    fn extracts_live_chat_continuation_and_api_key() {
+        let html = r#"
+            <script>var ytInitialData = {"contents":{"liveChatRenderer":{"continuations":[{"reloadContinuationData":{"continuation":"CONT_TOKEN_123"}}]}}};</script>
+            <script>ytcfg.set({"INNERTUBE_API_KEY":"AIzaSyTestKey123456"});</script>
+        "#;
+        let (cont, key) = extract_live_chat_data(html).expect("extracted");
+        assert_eq!(cont.as_deref(), Some("CONT_TOKEN_123"));
+        assert_eq!(key, "AIzaSyTestKey123456");
+    }
+}

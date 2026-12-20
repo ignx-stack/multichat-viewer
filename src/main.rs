@@ -23,6 +23,8 @@ fn load_window_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
+    let demo_mode = std::env::args().any(|a| a == "--demo");
+
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -46,6 +48,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "MultiChat",
         options,
-        Box::new(|cc| Ok(Box::new(MultiChatApp::new(cc)))),
+        Box::new(move |cc| Ok(Box::new(MultiChatApp::new(cc, demo_mode)))),
     )
 }

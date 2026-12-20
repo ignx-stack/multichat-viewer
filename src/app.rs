@@ -12,7 +12,7 @@ use crate::services::spawn_service;
 use crate::tts_worker::TtsWorker;
 use crate::types::{
     AppEvent, AppSettings, ChatMessage, ConnectedStream, MessageToken, PersistedState, Platform,
-    StreamStatus,
+    ReplyTo, StreamStatus,
 };
 use crate::utils::{parse_hex_color, parse_stream_url, platform_color};
 use crate::window_opacity::set_window_opacity;
@@ -67,22 +67,29 @@ pub struct MultiChatApp {
     unread_while_paused: usize,
     total_messages_seen: usize,
     initialized: bool,
+    demo_mode: bool,
     pending_opacity_apply: bool,
     session_start: Instant,
     app_icon_tex: Option<TextureHandle>,
 }
 
 impl MultiChatApp {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, demo_mode: bool) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
-        let persisted = load_state();
+        let persisted = if demo_mode {
+            PersistedState::default()
+        } else {
+            load_state()
+        };
         let emotes = EmoteStore::new();
         let tts = TtsWorker::spawn();
 
-        let emotes_clone = emotes.clone();
-        tokio::spawn(async move {
-            emotes_clone.load_global_emotes().await;
-        });
+        if !demo_mode {
+            let emotes_clone = emotes.clone();
+            tokio::spawn(async move {
+                emotes_clone.load_global_emotes().await;
+            });
+        }
 
         let mut visuals = egui::Visuals::dark();
         visuals.window_fill = BG_SIDEBAR;
@@ -125,10 +132,167 @@ impl MultiChatApp {
             unread_while_paused: 0,
             total_messages_seen: 0,
             initialized: false,
+            demo_mode,
             pending_opacity_apply: true,
             session_start: Instant::now(),
             app_icon_tex,
         }
+    }
+
+    fn load_demo_data(&mut self) {
+        use chrono::Local;
+
+        self.streams = vec![
+            ConnectedStream {
+                id: "twitch:ignx_live".into(),
+                platform: Platform::Twitch,
+                channel_name: "ignx_live".into(),
+                url: "https://twitch.tv/ignx_live".into(),
+                status: StreamStatus::Connected,
+            },
+            ConnectedStream {
+                id: "youtube:dQw4w9WgXcQ".into(),
+                platform: Platform::YouTube,
+                channel_name: "Ignx Live".into(),
+                url: "https://youtube.com/watch?v=dQw4w9WgXcQ".into(),
+                status: StreamStatus::Connected,
+            },
+            ConnectedStream {
+                id: "kick:ignx".into(),
+                platform: Platform::Kick,
+                channel_name: "ignx".into(),
+                url: "https://kick.com/ignx".into(),
+                status: StreamStatus::Connected,
+            },
+        ];
+
+        let now = Local::now();
+        let samples = vec![
+            ChatMessage {
+                platform: Platform::Twitch,
+                author_name: "ignx_live".into(),
+                author_color: "#9146FF".into(),
+                is_owner: true,
+                is_moderator: false,
+                tokens: vec![MessageToken::Text(
+                    "Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
+                )],
+                raw_text: "Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
+                timestamp: now,
+                is_donation: false,
+                donation_text: None,
+                reply_to: None,
+            },
+            ChatMessage {
+                platform: Platform::YouTube,
+                author_name: "ElenaDev".into(),
+                author_color: "#38BDF8".into(),
+                is_owner: false,
+                is_moderator: true,
+                tokens: vec![MessageToken::Text(
+                    "Se ve super fluido y el tema oscuro queda brutal!".into(),
+                )],
+                raw_text: "Se ve super fluido y el tema oscuro queda brutal!".into(),
+                timestamp: now,
+                is_donation: false,
+                donation_text: None,
+                reply_to: None,
+            },
+            ChatMessage {
+                platform: Platform::Kick,
+                author_name: "KuroGG".into(),
+                author_color: "#53FC18".into(),
+                is_owner: false,
+                is_moderator: false,
+                tokens: vec![MessageToken::Text(
+                    "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
+                )],
+                raw_text: "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
+                timestamp: now,
+                is_donation: false,
+                donation_text: None,
+                reply_to: Some(ReplyTo {
+                    user: "ignx_live".into(),
+                    text: "Probando el multichat en Rust...".into(),
+                }),
+            },
+            ChatMessage {
+                platform: Platform::YouTube,
+                author_name: "Carlos_99".into(),
+                author_color: "#F97316".into(),
+                is_owner: false,
+                is_moderator: false,
+                tokens: vec![MessageToken::Text(
+                    "Toma un cafe para seguir programando en Rust!".into(),
+                )],
+                raw_text: "Toma un cafe para seguir programando en Rust!".into(),
+                timestamp: now,
+                is_donation: true,
+                donation_text: Some("Super Chat €5.00".into()),
+                reply_to: None,
+            },
+            ChatMessage {
+                platform: Platform::Twitch,
+                author_name: "Mod_Vega".into(),
+                author_color: "#22C55E".into(),
+                is_owner: false,
+                is_moderator: true,
+                tokens: vec![MessageToken::Text(
+                    "Recuerden que el repo es open source y con licencia MIT".into(),
+                )],
+                raw_text: "Recuerden que el repo es open source y con licencia MIT".into(),
+                timestamp: now,
+                is_donation: false,
+                donation_text: None,
+                reply_to: None,
+            },
+            ChatMessage {
+                platform: Platform::Kick,
+                author_name: "NovaStream".into(),
+                author_color: "#EC4899".into(),
+                is_owner: false,
+                is_moderator: false,
+                tokens: Vec::new(),
+                raw_text: String::new(),
+                timestamp: now,
+                is_donation: true,
+                donation_text: Some("ha regalado 5 suscripciones".into()),
+                reply_to: None,
+            },
+            ChatMessage {
+                platform: Platform::Twitch,
+                author_name: "Fer_Rust".into(),
+                author_color: "#A78BFA".into(),
+                is_owner: false,
+                is_moderator: false,
+                tokens: vec![MessageToken::Text(
+                    "Cuanta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
+                )],
+                raw_text: "Cuanta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
+                timestamp: now,
+                is_donation: false,
+                donation_text: None,
+                reply_to: None,
+            },
+            ChatMessage {
+                platform: Platform::Twitch,
+                author_name: "SoraClips".into(),
+                author_color: "#FACC15".into(),
+                is_owner: false,
+                is_moderator: false,
+                tokens: vec![MessageToken::Text(
+                    "Y con reconexion automatica y emotes 7TV/BTTV/FFZ, mis dieces!".into(),
+                )],
+                raw_text: "Y con reconexion automatica y emotes 7TV/BTTV/FFZ, mis dieces!".into(),
+                timestamp: now,
+                is_donation: true,
+                donation_text: Some("se ha resuscrito (6 meses) con Prime".into()),
+                reply_to: None,
+            },
+        ];
+
+        self.total_messages_seen = samples.len();
+        self.messages = samples;
     }
 
     fn connect_stream(&mut self, url: &str, ctx: &egui::Context) -> Result<(), String> {
@@ -200,6 +364,9 @@ impl MultiChatApp {
     }
 
     fn persist_config(&self) {
+        if self.demo_mode {
+            return;
+        }
         save_state(&PersistedState {
             settings: self.settings.clone(),
             saved_streams: self.saved_streams.clone(),
@@ -372,12 +539,18 @@ impl eframe::App for MultiChatApp {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         if !self.initialized {
             self.initialized = true;
-            if self.settings.always_on_top {
-                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
-            }
-            let urls = self.saved_streams.clone();
-            for url in urls {
-                let _ = self.connect_stream(&url, ctx);
+            if self.demo_mode {
+                self.load_demo_data();
+            } else {
+                if self.settings.always_on_top {
+                    ctx.send_viewport_cmd(ViewportCommand::WindowLevel(
+                        egui::WindowLevel::AlwaysOnTop,
+                    ));
+                }
+                let urls = self.saved_streams.clone();
+                for url in urls {
+                    let _ = self.connect_stream(&url, ctx);
+                }
             }
         }
 
@@ -485,7 +658,7 @@ impl eframe::App for MultiChatApp {
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new("●").color(dot_color).size(12.0));
+                                draw_status_dot(ui, dot_color, 9.0);
                                 ui.label(
                                     RichText::new(status_text)
                                         .color(TEXT_PRIMARY)
@@ -513,7 +686,7 @@ impl eframe::App for MultiChatApp {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("●").color(LIVE_RED).size(14.0));
+                            draw_status_dot(ui, LIVE_RED, 10.0);
                             ui.label(
                                 RichText::new("Multistream en vivo")
                                     .color(TEXT_PRIMARY)
@@ -560,38 +733,43 @@ impl eframe::App for MultiChatApp {
                             self.messages.clear();
                         }
 
-                        ui.add_space(10.0);
+                        ui.add_space(6.0);
 
                         for platform in [Platform::Kick, Platform::YouTube, Platform::Twitch] {
                             let count = self.platform_msg_count(platform);
                             let p_col = platform_color(platform);
-                            ui.vertical(|ui| {
-                                ui.set_width(38.0);
-                                ui.vertical_centered(|ui| {
-                                    egui::Frame::none()
-                                        .fill(p_col)
-                                        .rounding(Rounding::same(6.0))
-                                        .inner_margin(egui::Margin::symmetric(5.0, 2.0))
-                                        .show(ui, |ui| {
-                                            ui.label(
-                                                RichText::new(platform.short_label())
-                                                    .color(if platform == Platform::Kick {
-                                                        Color32::BLACK
-                                                    } else {
-                                                        Color32::WHITE
-                                                    })
-                                                    .size(10.5)
-                                                    .strong(),
-                                            );
-                                        });
-                                    ui.label(
-                                        RichText::new(format!("{count}"))
-                                            .color(TEXT_PRIMARY)
-                                            .size(11.0)
-                                            .strong(),
-                                    );
+                            egui::Frame::none()
+                                .fill(BG_CARD)
+                                .rounding(Rounding::same(8.0))
+                                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                                .inner_margin(egui::Margin::symmetric(6.0, 3.0))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 5.0;
+                                        egui::Frame::none()
+                                            .fill(p_col)
+                                            .rounding(Rounding::same(5.0))
+                                            .inner_margin(egui::Margin::symmetric(5.0, 1.5))
+                                            .show(ui, |ui| {
+                                                ui.label(
+                                                    RichText::new(platform.short_label())
+                                                        .color(if platform == Platform::Kick {
+                                                            Color32::BLACK
+                                                        } else {
+                                                            Color32::WHITE
+                                                        })
+                                                        .size(10.0)
+                                                        .strong(),
+                                                );
+                                            });
+                                        ui.label(
+                                            RichText::new(format!("{count}"))
+                                                .color(TEXT_PRIMARY)
+                                                .size(11.5)
+                                                .strong(),
+                                        );
+                                    });
                                 });
-                            });
                         }
                     });
                 });
@@ -623,9 +801,7 @@ impl eframe::App for MultiChatApp {
                                                 .strong()
                                                 .size(10.5),
                                         );
-                                        let resp = ui.label(
-                                            RichText::new("●").color(status_color).size(9.5),
-                                        );
+                                        let resp = draw_status_dot(ui, status_color, 8.0);
                                         if let StreamStatus::Error(ref e) = stream.status {
                                             resp.on_hover_text(e);
                                         }
@@ -1450,11 +1626,7 @@ impl MultiChatApp {
                                 } else {
                                     (count as f32 / buffered_total) * 100.0
                                 };
-                                ui.label(
-                                    RichText::new("●")
-                                        .color(platform_color(platform))
-                                        .size(11.0),
-                                );
+                                draw_status_dot(ui, platform_color(platform), 8.0);
                                 ui.label(
                                     RichText::new(format!("{name}: {count} ({pct:.0}%)"))
                                         .color(TEXT_PRIMARY)
@@ -1547,6 +1719,13 @@ impl MultiChatApp {
                 }
             });
     }
+}
+
+fn draw_status_dot(ui: &mut egui::Ui, color: Color32, diameter: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(diameter), egui::Sense::hover());
+    ui.painter()
+        .circle_filled(rect.center(), diameter * 0.5, color);
+    response
 }
 
 fn load_app_icon_texture(ctx: &egui::Context) -> Option<TextureHandle> {

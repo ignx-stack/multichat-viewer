@@ -18,19 +18,23 @@ Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **
 | Live chat & badges (`HOST`, `MOD`) | Yes | Yes | Yes |
 | Reply threads | Yes | — | Yes |
 | Native emotes & custom emojis | Yes | Yes | Yes |
-| 7TV / BTTV / FrankerFaceZ emotes | Yes (global + channel) | Global | Global |
+| Animated GIF & WebP emotes | Yes | Yes | Yes |
+| 7TV / BTTV / FrankerFaceZ emotes | Yes (global + channel) | Global | Global + 7TV channel |
+| Channel URL / handle support | `twitch.tv/channel` | `watch?v=…`, `youtu.be/…`, `@handle/live` | `kick.com/channel` |
 | Donations / Subs / Memberships | Bits, Subs, Resubs, Gifts | Super Chats, Super Stickers, Memberships | Subs, Resubs, Gifted Subs |
 | Auto-reconnect with backoff | Yes | Continuous polling | Yes |
 
 ## Highlights
 
-- **Unified live feed** with per-platform filter pills, quick **Donations** filter, real-time text/author search, keyword highlighting, and optional bot-command (`!...`) filtering.
-- **Built-in OBS Browser Source overlay**: Enable the optional local overlay server (`http://127.0.0.1:8787/`) in Settings and drop it straight into OBS Studio as a transparent Browser Source—badges, colors, emotes, and Super Chats included.
+- **Unified live feed** with per-platform filter pills, quick **Donations** filter, real-time text/author search, keyword highlighting, compact mode, and optional bot-command (`!...`) filtering.
+- **OBS Browser Source Overlay Pro**: Enable the local overlay server (`http://127.0.0.1:8787/`) in Settings with selectable themes (`Neon`, `Minimal`, `Compact`), custom font size, auto-fade timer, badge/timestamp toggles, and a one-click **Test** alert button.
+- **Channel presets**: Save named groups of streams and switch entire multistream lineups in one click from the sidebar.
+- **Animated emotes**: Decodes animated GIF and WebP emotes (7TV, BTTV, Twitch, Kick) with strict frame/memory caps and a toggle in Settings.
 - **Right-click user actions** on any author to copy the message, copy the username, filter by author, or mute the user permanently.
 - **Pause & unread counter** so you can read older messages while tracking incoming count (`Paused (+N)`).
 - **Session analytics & export**: Total messages, chat velocity (messages/min), unique chatters, donations/subs, platform distribution bar, top 5 active chatters, and one-click export to `.txt` or `.json`.
-- **English / Spanish UI toggle**: Switch languages live from Settings.
-- **Streamer overlay options**: Always-on-Top window pin, Windows per-window opacity slider, and local Text-to-Speech (all messages or donations/subs only).
+- **Themes & Languages**: 4 built-in themes (`Neon`, `Slate`, `Emerald`, `Contrast`) and instant **English / Spanish** UI switching.
+- **Streamer overlay & TTS**: Always-on-Top window pin, Windows per-window opacity slider, and local Text-to-Speech with speed, volume, and instant stop/clear controls.
 
 <details>
 <summary>View Session Statistics & Export screenshot</summary>

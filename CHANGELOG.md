@@ -2,6 +2,17 @@
 
 All notable changes to **MultiChat Viewer** are documented in this file.
 
+## [0.3.0] - 2026-12-21
+
+### Added
+- **YouTube `@handle/live` support**: Paste `youtube.com/@channel/live` or `youtube.com/@channel` directly without copying the 11-character video ID.
+- **7TV channel emotes for Kick**: Automatically resolves the Kick channel `user_id` and loads its channel-specific 7TV emote set.
+- **Animated GIF & WebP emotes**: Multi-frame decoding with strict safety caps (max 48 frames, 12 MiB decoded RGBA, `512x512` dimensions) and an in-app animation toggle.
+- **OBS Overlay Pro**: Customizable overlay styles (`Neon`, `Minimal`, `Compact`), font size, auto-fade timer (`0–300s`), badge/timestamp toggles, live URL builder, and one-click **Test** alert button.
+- **UI themes & compact mode**: Switch between `Neon Violet`, `Midnight Slate`, `Cyber Emerald`, and `High Contrast`, plus a compact chat density option.
+- **Advanced TTS controls**: Speed (`0.5x–2.0x`), volume slider, and instant **Stop / clear queue** button.
+- **Channel presets**: Save groups of streams and switch between them in one click from the sidebar or Add Stream dialog.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

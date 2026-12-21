@@ -78,9 +78,18 @@ pub struct ConnectedStream {
     pub status: StreamStatus,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    En,
+    Es,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
+    pub language: Language,
     pub always_on_top: bool,
     pub opacity: f32,
     pub tts_enabled: bool,
@@ -95,6 +104,7 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            language: Language::default(),
             always_on_top: false,
             opacity: 1.0,
             tts_enabled: false,

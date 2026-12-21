@@ -8,11 +8,12 @@ use std::time::Instant;
 use tokio::sync::{mpsc, watch};
 
 use crate::emotes::{spawn_emote_download, EmoteStore};
+use crate::i18n::strings;
 use crate::services::spawn_service;
 use crate::tts_worker::TtsWorker;
 use crate::types::{
-    AppEvent, AppSettings, ChatMessage, ConnectedStream, MessageToken, PersistedState, Platform,
-    ReplyTo, StreamStatus,
+    AppEvent, AppSettings, ChatMessage, ConnectedStream, Language, MessageToken, PersistedState,
+    Platform, ReplyTo, StreamStatus,
 };
 use crate::utils::{parse_hex_color, parse_stream_url, platform_color};
 use crate::window_opacity::set_window_opacity;
@@ -30,6 +31,13 @@ const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF5, 0xF3, 0xFF);
 const TEXT_MUTED: Color32 = Color32::from_rgb(0x9E, 0x97, 0xB8);
 const LIVE_GREEN: Color32 = Color32::from_rgb(0x22, 0xC5, 0x5E);
 const LIVE_RED: Color32 = Color32::from_rgb(0xEF, 0x44, 0x44);
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LaunchOptions {
+    pub demo_mode: bool,
+    pub start_stats: bool,
+    pub language_override: Option<Language>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveTab {
@@ -74,17 +82,20 @@ pub struct MultiChatApp {
 }
 
 impl MultiChatApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, demo_mode: bool) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, launch: LaunchOptions) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
-        let persisted = if demo_mode {
+        let mut persisted = if launch.demo_mode {
             PersistedState::default()
         } else {
             load_state()
         };
+        if let Some(lang) = launch.language_override {
+            persisted.settings.language = lang;
+        }
         let emotes = EmoteStore::new();
         let tts = TtsWorker::spawn();
 
-        if !demo_mode {
+        if !launch.demo_mode {
             let emotes_clone = emotes.clone();
             tokio::spawn(async move {
                 emotes_clone.load_global_emotes().await;
@@ -120,7 +131,11 @@ impl MultiChatApp {
             emotes,
             emote_cache: HashMap::new(),
             tts,
-            active_tab: ActiveTab::Chat,
+            active_tab: if launch.start_stats {
+                ActiveTab::Stats
+            } else {
+                ActiveTab::Chat
+            },
             platform_filter: None,
             quick_input: String::new(),
             search_filter: String::new(),
@@ -132,7 +147,7 @@ impl MultiChatApp {
             unread_while_paused: 0,
             total_messages_seen: 0,
             initialized: false,
-            demo_mode,
+            demo_mode: launch.demo_mode,
             pending_opacity_apply: true,
             session_start: Instant::now(),
             app_icon_tex,
@@ -296,12 +311,15 @@ impl MultiChatApp {
     }
 
     fn connect_stream(&mut self, url: &str, ctx: &egui::Context) -> Result<(), String> {
-        let parsed = parse_stream_url(url)
-            .ok_or_else(|| "No se pudo interpretar la URL del stream".to_string())?;
+        let tr = strings(self.settings.language);
+        let parsed = parse_stream_url(url).ok_or_else(|| tr.err_parse_url.to_string())?;
         let id = format!("{}:{}", parsed.platform.as_str(), parsed.channel);
 
         if self.streams.iter().any(|s| s.id == id) {
-            return Err(format!("Ya estás conectado a {}", parsed.channel));
+            return Err(format!(
+                "{} {}",
+                tr.err_already_connected_prefix, parsed.channel
+            ));
         }
 
         let stream = ConnectedStream {
@@ -388,7 +406,8 @@ impl MultiChatApp {
                     if self.settings.tts_enabled {
                         let should_read = !self.settings.tts_donations_only || msg.is_donation;
                         if should_read {
-                            let action = msg.donation_text.as_deref().unwrap_or("dice");
+                            let tr = strings(self.settings.language);
+                            let action = msg.donation_text.as_deref().unwrap_or(tr.tts_says);
                             let text = if msg.raw_text.is_empty() {
                                 format!("{} {}", msg.author_name, action)
                             } else {
@@ -561,6 +580,7 @@ impl eframe::App for MultiChatApp {
 
         self.drain_events(ctx);
         self.handle_shortcuts(ctx);
+        let tr = strings(self.settings.language);
 
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
 
@@ -595,7 +615,7 @@ impl eframe::App for MultiChatApp {
 
                 let chat_active = self.active_tab == ActiveTab::Chat;
                 let chat_btn = egui::Button::new(
-                    RichText::new("Multistream Chat")
+                    RichText::new(tr.nav_chat)
                         .color(if chat_active {
                             TEXT_PRIMARY
                         } else {
@@ -621,7 +641,7 @@ impl eframe::App for MultiChatApp {
 
                 let stats_active = self.active_tab == ActiveTab::Stats;
                 let stats_btn = egui::Button::new(
-                    RichText::new("Estadísticas")
+                    RichText::new(tr.nav_stats)
                         .color(if stats_active {
                             TEXT_PRIMARY
                         } else {
@@ -645,7 +665,7 @@ impl eframe::App for MultiChatApp {
                 ui.add_space(6.0);
 
                 let cfg_btn =
-                    egui::Button::new(RichText::new("Configuración").color(TEXT_MUTED).size(13.5))
+                    egui::Button::new(RichText::new(tr.nav_settings).color(TEXT_MUTED).size(13.5))
                         .fill(Color32::TRANSPARENT)
                         .stroke(Stroke::NONE)
                         .rounding(Rounding::same(12.0))
@@ -666,9 +686,9 @@ impl eframe::App for MultiChatApp {
                         TEXT_MUTED
                     };
                     let status_text = if any_connected {
-                        "En vivo"
+                        tr.status_live
                     } else {
-                        "En espera"
+                        tr.status_idle
                     };
 
                     egui::Frame::none()
@@ -709,7 +729,7 @@ impl eframe::App for MultiChatApp {
                         ui.horizontal(|ui| {
                             draw_status_dot(ui, LIVE_RED, 10.0);
                             ui.label(
-                                RichText::new("Multistream en vivo")
+                                RichText::new(tr.header_title)
                                     .color(TEXT_PRIMARY)
                                     .size(18.0)
                                     .strong(),
@@ -726,7 +746,7 @@ impl eframe::App for MultiChatApp {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new("+ Añadir")
+                                    RichText::new(tr.btn_add)
                                         .color(TEXT_PRIMARY)
                                         .size(12.5)
                                         .strong(),
@@ -743,7 +763,7 @@ impl eframe::App for MultiChatApp {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new("Limpiar").color(TEXT_MUTED).size(12.5),
+                                    RichText::new(tr.btn_clear).color(TEXT_MUTED).size(12.5),
                                 )
                                 .fill(BG_CARD)
                                 .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
@@ -836,7 +856,7 @@ impl eframe::App for MultiChatApp {
                                             StreamStatus::Error(_) | StreamStatus::Disconnected
                                         ) && ui
                                             .small_button(
-                                                RichText::new("Reintentar")
+                                                RichText::new(tr.btn_retry)
                                                     .color(Color32::from_rgb(0xFB, 0xBF, 0x24))
                                                     .size(10.5),
                                             )
@@ -876,7 +896,7 @@ impl eframe::App for MultiChatApp {
                     if ui
                         .add(
                             egui::Button::new(
-                                RichText::new("Todos")
+                                RichText::new(tr.filter_all)
                                     .color(if all_selected {
                                         TEXT_PRIMARY
                                     } else {
@@ -939,11 +959,11 @@ impl eframe::App for MultiChatApp {
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let scroll_label = if self.auto_scroll {
-                            "Auto-scroll".to_string()
+                            tr.scroll_auto.to_string()
                         } else if self.unread_while_paused > 0 {
-                            format!("Pausado (+{})", self.unread_while_paused)
+                            format!("{} (+{})", tr.scroll_paused, self.unread_while_paused)
                         } else {
-                            "Pausado".to_string()
+                            tr.scroll_paused.to_string()
                         };
                         if ui
                             .add(
@@ -962,7 +982,7 @@ impl eframe::App for MultiChatApp {
                                 .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                                 .rounding(Rounding::same(8.0)),
                             )
-                            .on_hover_text("Alternar auto-scroll (Ctrl+P)")
+                            .on_hover_text(tr.scroll_tooltip)
                             .clicked()
                         {
                             self.auto_scroll = !self.auto_scroll;
@@ -980,7 +1000,7 @@ impl eframe::App for MultiChatApp {
                     let resp = ui.add(
                         egui::TextEdit::singleline(&mut self.quick_input)
                             .id(egui::Id::new("quick_input"))
-                            .hint_text("Filtrar mensajes o pegar URL de stream... (Ctrl+K)")
+                            .hint_text(tr.quick_input_hint)
                             .desired_width(input_width)
                             .margin(egui::Margin::symmetric(12.0, 8.0)),
                     );
@@ -1041,14 +1061,14 @@ impl eframe::App for MultiChatApp {
                             ui.add_space(12.0);
                         }
                         ui.label(
-                            RichText::new("MultiChat en vivo")
+                            RichText::new(tr.empty_title)
                                 .color(TEXT_PRIMARY)
                                 .size(24.0)
                                 .strong(),
                         );
                         ui.add_space(6.0);
                         ui.label(
-                            RichText::new("Conecta Twitch, YouTube o Kick en un solo panel.")
+                            RichText::new(tr.empty_subtitle)
                                 .color(TEXT_MUTED)
                                 .size(14.0),
                         );
@@ -1056,7 +1076,7 @@ impl eframe::App for MultiChatApp {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new("+ Añadir tu primer stream")
+                                    RichText::new(tr.empty_cta)
                                         .color(Color32::WHITE)
                                         .size(14.0)
                                         .strong(),
@@ -1197,24 +1217,24 @@ impl eframe::App for MultiChatApp {
                                                 )
                                                 .sense(egui::Sense::click()),
                                             )
-                                            .on_hover_text("Clic derecho para acciones");
+                                            .on_hover_text(tr.author_hover);
                                         author_resp.context_menu(|ui| {
                                             if !msg.raw_text.is_empty()
-                                                && ui.button("Copiar mensaje").clicked()
+                                                && ui.button(tr.ctx_copy_msg).clicked()
                                             {
                                                 ctx.copy_text(msg.raw_text.clone());
                                                 ui.close_menu();
                                             }
-                                            if ui.button("Copiar usuario").clicked() {
+                                            if ui.button(tr.ctx_copy_user).clicked() {
                                                 ctx.copy_text(msg.author_name.clone());
                                                 ui.close_menu();
                                             }
-                                            if ui.button("Filtrar por usuario").clicked() {
+                                            if ui.button(tr.ctx_filter_user).clicked() {
                                                 action_filter_author =
                                                     Some(msg.author_name.clone());
                                                 ui.close_menu();
                                             }
-                                            if ui.button("Silenciar usuario").clicked() {
+                                            if ui.button(tr.ctx_mute_user).clicked() {
                                                 action_mute_author = Some(msg.author_name.clone());
                                                 ui.close_menu();
                                             }
@@ -1308,19 +1328,19 @@ impl eframe::App for MultiChatApp {
 
         if self.show_add_modal {
             let mut open = true;
-            egui::Window::new("Añadir Stream")
+            egui::Window::new(tr.modal_add_title)
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
                     ui.set_min_width(360.0);
-                    ui.label("Pega un canal/URL de Twitch, YouTube o Kick:");
+                    ui.label(tr.modal_add_prompt);
                     ui.add_space(6.0);
 
                     let resp = ui.add(
                         egui::TextEdit::singleline(&mut self.add_url_input)
-                            .hint_text("ej. twitch.tv/ibai, kick.com/xqc, youtube.com/watch?v=...")
+                            .hint_text(tr.modal_add_hint)
                             .desired_width(f32::INFINITY),
                     );
 
@@ -1337,7 +1357,7 @@ impl eframe::App for MultiChatApp {
                         let connect_clicked = ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new("Conectar").color(Color32::WHITE).strong(),
+                                    RichText::new(tr.btn_connect).color(Color32::WHITE).strong(),
                                 )
                                 .fill(ACCENT_VIOLET),
                             )
@@ -1355,7 +1375,7 @@ impl eframe::App for MultiChatApp {
                                 }
                             }
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui.button(tr.btn_cancel).clicked() {
                             self.show_add_modal = false;
                             self.add_error = None;
                         }
@@ -1369,16 +1389,34 @@ impl eframe::App for MultiChatApp {
         if self.show_settings_modal {
             let mut open = true;
             let mut changed = false;
-            egui::Window::new("Configuración")
+            egui::Window::new(tr.modal_settings_title)
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.set_min_width(340.0);
+                    ui.set_min_width(360.0);
+
+                    ui.horizontal(|ui| {
+                        ui.label(tr.setting_language);
+                        if ui
+                            .selectable_value(&mut self.settings.language, Language::En, "English")
+                            .changed()
+                        {
+                            changed = true;
+                        }
+                        if ui
+                            .selectable_value(&mut self.settings.language, Language::Es, "Español")
+                            .changed()
+                        {
+                            changed = true;
+                        }
+                    });
+
+                    ui.separator();
 
                     if ui
-                        .checkbox(&mut self.settings.always_on_top, "Siempre visible encima")
+                        .checkbox(&mut self.settings.always_on_top, tr.setting_always_on_top)
                         .changed()
                     {
                         let level = if self.settings.always_on_top {
@@ -1392,7 +1430,7 @@ impl eframe::App for MultiChatApp {
 
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        ui.label("Opacidad de ventana:");
+                        ui.label(tr.setting_opacity);
                         if ui
                             .add(
                                 egui::Slider::new(&mut self.settings.opacity, 0.2..=1.0)
@@ -1408,7 +1446,7 @@ impl eframe::App for MultiChatApp {
                     ui.separator();
 
                     if ui
-                        .checkbox(&mut self.settings.tts_enabled, "Activar TTS (Voz)")
+                        .checkbox(&mut self.settings.tts_enabled, tr.setting_tts_enable)
                         .changed()
                     {
                         changed = true;
@@ -1417,7 +1455,7 @@ impl eframe::App for MultiChatApp {
                         if ui
                             .checkbox(
                                 &mut self.settings.tts_donations_only,
-                                "Solo donaciones/subs",
+                                tr.setting_tts_donations_only,
                             )
                             .changed()
                         {
@@ -1428,7 +1466,10 @@ impl eframe::App for MultiChatApp {
                     ui.separator();
 
                     if ui
-                        .checkbox(&mut self.settings.show_timestamps, "Mostrar hora")
+                        .checkbox(
+                            &mut self.settings.show_timestamps,
+                            tr.setting_show_timestamps,
+                        )
                         .changed()
                     {
                         changed = true;
@@ -1437,7 +1478,7 @@ impl eframe::App for MultiChatApp {
                     if ui
                         .checkbox(
                             &mut self.settings.ignore_bot_commands,
-                            "Ignorar comandos (!...)",
+                            tr.setting_ignore_bot_cmds,
                         )
                         .changed()
                     {
@@ -1446,7 +1487,7 @@ impl eframe::App for MultiChatApp {
 
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.label("Tamaño de fuente:");
+                        ui.label(tr.setting_font_size);
                         if ui
                             .add(egui::Slider::new(&mut self.settings.font_size, 11.0..=24.0))
                             .changed()
@@ -1456,7 +1497,7 @@ impl eframe::App for MultiChatApp {
                     });
 
                     ui.add_space(6.0);
-                    ui.label("Palabras destacadas (separadas por comas):");
+                    ui.label(tr.setting_highlight_words);
                     if ui
                         .text_edit_singleline(&mut self.settings.highlight_words)
                         .changed()
@@ -1467,7 +1508,8 @@ impl eframe::App for MultiChatApp {
                     if !self.settings.muted_users.is_empty() {
                         ui.separator();
                         ui.label(format!(
-                            "Usuarios silenciados ({}):",
+                            "{} ({}):",
+                            tr.setting_muted_users,
                             self.settings.muted_users.len()
                         ));
                         let mut to_unmute: Option<String> = None;
@@ -1512,11 +1554,12 @@ impl eframe::App for MultiChatApp {
 
 impl MultiChatApp {
     fn render_stats_view(&self, ui: &mut egui::Ui) {
+        let tr = strings(self.settings.language);
         egui::ScrollArea::vertical()
             .auto_shrink([false; 2])
             .show(ui, |ui| {
                 ui.label(
-                    RichText::new("Estadísticas de la sesión")
+                    RichText::new(tr.stats_title)
                         .color(TEXT_PRIMARY)
                         .size(20.0)
                         .strong(),
@@ -1546,18 +1589,22 @@ impl MultiChatApp {
                 ui.horizontal_wrapped(|ui| {
                     let kpis = [
                         (
-                            "Mensajes totales",
+                            tr.stats_total_msgs,
                             format!("{}", self.total_messages_seen),
                             ACCENT_VIOLET,
                         ),
                         (
-                            "Mensajes / min",
+                            tr.stats_msgs_per_min,
                             format!("{msgs_per_min:.1}"),
                             Color32::from_rgb(0x38, 0xBD, 0xF8),
                         ),
-                        ("Usuarios únicos", format!("{unique_chatters}"), LIVE_GREEN),
                         (
-                            "Donaciones / Subs",
+                            tr.stats_unique_chatters,
+                            format!("{unique_chatters}"),
+                            LIVE_GREEN,
+                        ),
+                        (
+                            tr.stats_donations,
                             format!("{donations_count}"),
                             Color32::from_rgb(0xFB, 0xBF, 0x24),
                         ),
@@ -1595,7 +1642,7 @@ impl MultiChatApp {
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.label(
-                            RichText::new("Distribución por plataforma")
+                            RichText::new(tr.stats_platform_dist)
                                 .color(TEXT_PRIMARY)
                                 .size(14.5)
                                 .strong(),
@@ -1668,7 +1715,7 @@ impl MultiChatApp {
 
                 if !top_chatters.is_empty() {
                     ui.label(
-                        RichText::new("Top 5 usuarios más activos")
+                        RichText::new(tr.stats_top_chatters)
                             .color(TEXT_PRIMARY)
                             .size(15.5)
                             .strong(),
@@ -1711,10 +1758,14 @@ impl MultiChatApp {
                 }
 
                 ui.label(
-                    RichText::new(format!("Streams conectados ({})", self.streams.len()))
-                        .color(TEXT_PRIMARY)
-                        .size(15.5)
-                        .strong(),
+                    RichText::new(format!(
+                        "{} ({})",
+                        tr.stats_connected_streams,
+                        self.streams.len()
+                    ))
+                    .color(TEXT_PRIMARY)
+                    .size(15.5)
+                    .strong(),
                 );
                 ui.add_space(8.0);
                 for s in &self.streams {

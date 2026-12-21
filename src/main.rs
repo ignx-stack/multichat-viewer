@@ -2,14 +2,16 @@
 
 mod app;
 mod emotes;
+mod i18n;
 mod services;
 mod tts_worker;
 mod types;
 mod utils;
 mod window_opacity;
 
-use app::MultiChatApp;
+use app::{LaunchOptions, MultiChatApp};
 use eframe::egui;
+use types::Language;
 
 fn load_window_icon() -> Option<egui::IconData> {
     let bytes = include_bytes!("../assets/icon.png");
@@ -22,8 +24,30 @@ fn load_window_icon() -> Option<egui::IconData> {
     })
 }
 
+fn parse_launch_options() -> LaunchOptions {
+    let args: Vec<String> = std::env::args().collect();
+    let demo_mode = args.iter().any(|a| a == "--demo");
+    let start_stats = args.iter().any(|a| a == "--stats");
+    let language_override = args.windows(2).find_map(|w| {
+        if w[0] == "--lang" {
+            match w[1].to_ascii_lowercase().as_str() {
+                "en" => Some(Language::En),
+                "es" => Some(Language::Es),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    });
+    LaunchOptions {
+        demo_mode,
+        start_stats,
+        language_override,
+    }
+}
+
 fn main() -> eframe::Result<()> {
-    let demo_mode = std::env::args().any(|a| a == "--demo");
+    let launch = parse_launch_options();
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -48,6 +72,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "MultiChat",
         options,
-        Box::new(move |cc| Ok(Box::new(MultiChatApp::new(cc, demo_mode)))),
+        Box::new(move |cc| Ok(Box::new(MultiChatApp::new(cc, launch)))),
     )
 }

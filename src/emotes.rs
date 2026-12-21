@@ -244,6 +244,45 @@ impl EmoteStore {
         inner.channels.insert(format!("twitch:{channel_name}"), map);
     }
 
+    pub async fn load_kick_channel_emotes(&self, kick_user_id: &str, channel_slug: &str) {
+        if kick_user_id.is_empty()
+            || kick_user_id.len() > 32
+            || !kick_user_id.bytes().all(|b| b.is_ascii_digit())
+        {
+            return;
+        }
+        if channel_slug.is_empty()
+            || channel_slug.len() > 64
+            || !channel_slug
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            return;
+        }
+
+        let client = api_client();
+        let mut map = HashMap::new();
+
+        if let Ok(resp) = client
+            .get(format!("https://7tv.io/v3/users/kick/{kick_user_id}"))
+            .send()
+            .await
+        {
+            if let Ok(data) = resp.json::<Value>().await {
+                if let Some(emotes) = data.pointer("/emote_set/emotes").and_then(|e| e.as_array()) {
+                    for emote in emotes {
+                        add_7tv_emote(emote, &mut map);
+                    }
+                }
+            }
+        }
+
+        if !map.is_empty() {
+            let mut inner = self.inner.write().await;
+            inner.channels.insert(format!("kick:{channel_slug}"), map);
+        }
+    }
+
     pub async fn get_emotes_for_channel(&self, channel_key: &str) -> HashMap<String, EmoteData> {
         let inner = self.inner.read().await;
         let mut merged = inner.global.clone();

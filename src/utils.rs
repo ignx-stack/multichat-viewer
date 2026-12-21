@@ -59,7 +59,7 @@ pub fn parse_stream_url(input: &str) -> Option<ParsedStream> {
             channel: ch,
         });
     }
-    if let Some(vid) = extract_youtube_video_id(input) {
+    if let Some(vid) = extract_youtube_target(input) {
         return Some(ParsedStream {
             platform: Platform::YouTube,
             channel: vid,
@@ -107,9 +107,10 @@ fn extract_twitch_channel(input: &str) -> Option<String> {
     Some(candidate)
 }
 
-fn extract_youtube_video_id(input: &str) -> Option<String> {
+fn extract_youtube_target(input: &str) -> Option<String> {
     static PLAIN_RE: OnceLock<Regex> = OnceLock::new();
     static URL_RE: OnceLock<Regex> = OnceLock::new();
+    static HANDLE_RE: OnceLock<Regex> = OnceLock::new();
 
     let trimmed = input.trim();
     let plain_re = PLAIN_RE.get_or_init(|| Regex::new(r"^[a-zA-Z0-9_-]{11}$").unwrap());
@@ -122,7 +123,16 @@ fn extract_youtube_video_id(input: &str) -> Option<String> {
         )
         .unwrap()
     });
-    let caps = url_re.captures(trimmed)?;
+    if let Some(caps) = url_re.captures(trimmed) {
+        return Some(caps[1].to_string());
+    }
+    let handle_re = HANDLE_RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^(?:https?://)?(?:www\.|m\.)?youtube\.com/(@[a-zA-Z0-9._-]{2,64})(?:/live)?(?:/|$|\?)",
+        )
+        .unwrap()
+    });
+    let caps = handle_re.captures(trimmed)?;
     Some(caps[1].to_string())
 }
 
@@ -159,6 +169,14 @@ mod tests {
         let yt_live = parse_stream_url("https://youtu.be/dQw4w9WgXcQ").unwrap();
         assert_eq!(yt_live.platform, Platform::YouTube);
         assert_eq!(yt_live.channel, "dQw4w9WgXcQ");
+
+        let yt_handle = parse_stream_url("https://www.youtube.com/@LofiGirl/live").unwrap();
+        assert_eq!(yt_handle.platform, Platform::YouTube);
+        assert_eq!(yt_handle.channel, "@LofiGirl");
+
+        let yt_handle_root = parse_stream_url("https://youtube.com/@SomeCreator").unwrap();
+        assert_eq!(yt_handle_root.platform, Platform::YouTube);
+        assert_eq!(yt_handle_root.channel, "@SomeCreator");
 
         let kick = parse_stream_url("https://kick.com/xqc").unwrap();
         assert_eq!(kick.platform, Platform::Kick);

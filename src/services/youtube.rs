@@ -26,7 +26,7 @@ fn yt_headers() -> HeaderMap {
 }
 
 pub async fn run(
-    video_id: String,
+    target: String,
     stream_id: String,
     tx: mpsc::UnboundedSender<AppEvent>,
     mut cancel_rx: watch::Receiver<bool>,
@@ -54,6 +54,22 @@ pub async fn run(
             ctx.request_repaint();
             return;
         }
+    };
+
+    let video_id = if target.starts_with('@') {
+        match resolve_handle_live_video_id(&client, &target).await {
+            Ok(vid) => vid,
+            Err(e) => {
+                let _ = tx.send(AppEvent::Status {
+                    stream_id,
+                    status: StreamStatus::Error(e),
+                });
+                ctx.request_repaint();
+                return;
+            }
+        }
+    } else {
+        target
     };
 
     // Fetch channel name asynchronously via oEmbed
@@ -202,6 +218,50 @@ pub async fn run(
         status: StreamStatus::Disconnected,
     });
     ctx.request_repaint();
+}
+
+async fn resolve_handle_live_video_id(
+    client: &reqwest::Client,
+    handle: &str,
+) -> Result<String, String> {
+    if !handle.starts_with('@')
+        || handle.len() < 3
+        || handle.len() > 65
+        || !handle[1..]
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
+    {
+        return Err("Invalid YouTube handle".to_string());
+    }
+    let url = format!("https://www.youtube.com/{handle}/live");
+    let resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("Handle lookup failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {} resolving {handle}", resp.status()));
+    }
+    let html = resp
+        .text()
+        .await
+        .map_err(|e| format!("Read error resolving {handle}: {e}"))?;
+    extract_live_video_id_from_html(&html).ok_or_else(|| format!("{handle} is not currently live"))
+}
+
+fn extract_live_video_id_from_html(html: &str) -> Option<String> {
+    static CANONICAL_RE: OnceLock<Regex> = OnceLock::new();
+    static VIDEO_ID_RE: OnceLock<Regex> = OnceLock::new();
+
+    let canonical_re = CANONICAL_RE.get_or_init(|| {
+        Regex::new(r#"<link[^>]+rel="canonical"[^>]+href="https://www\.youtube\.com/watch\?v=([a-zA-Z0-9_-]{11})""#).unwrap()
+    });
+    if let Some(caps) = canonical_re.captures(html) {
+        return Some(caps[1].to_string());
+    }
+    let vid_re =
+        VIDEO_ID_RE.get_or_init(|| Regex::new(r#""videoId":"([a-zA-Z0-9_-]{11})""#).unwrap());
+    vid_re.captures(html).map(|c| c[1].to_string())
 }
 
 fn extract_live_chat_data(html: &str) -> Result<(Option<String>, String), String> {
@@ -594,5 +654,24 @@ mod tests {
         let (cont, key) = extract_live_chat_data(html).expect("extracted");
         assert_eq!(cont.as_deref(), Some("CONT_TOKEN_123"));
         assert_eq!(key, "AIzaSyTestKey123456");
+    }
+
+    #[test]
+    fn extracts_live_video_id_from_handle_page_html() {
+        let canonical_html =
+            r#"<link rel="canonical" href="https://www.youtube.com/watch?v=jfKfPfyJRdk">"#;
+        assert_eq!(
+            extract_live_video_id_from_html(canonical_html).as_deref(),
+            Some("jfKfPfyJRdk")
+        );
+
+        let fallback_html =
+            r#"{"currentVideoEndpoint":{"watchEndpoint":{"videoId":"dQw4w9WgXcQ"}}}"#;
+        assert_eq!(
+            extract_live_video_id_from_html(fallback_html).as_deref(),
+            Some("dQw4w9WgXcQ")
+        );
+
+        assert!(extract_live_video_id_from_html("<html>no live stream</html>").is_none());
     }
 }

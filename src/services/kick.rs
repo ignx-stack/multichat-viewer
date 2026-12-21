@@ -31,7 +31,8 @@ pub async fn run(
     // Public Pusher WebSocket app key used by Kick's public web client (not a private credential).
     let url = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
     let channel_key = format!("kick:{channel_slug}");
-    let mut cached_chatroom_id: Option<u64> = None;
+    let mut cached_channel: Option<KickChannelInfo> = None;
+    let mut loaded_channel_emotes = false;
     let mut backoff = INITIAL_RECONNECT_DELAY;
 
     while !*cancel_rx.borrow() {
@@ -41,18 +42,18 @@ pub async fn run(
         });
         ctx.request_repaint();
 
-        let chatroom_id = match cached_chatroom_id {
-            Some(id) => id,
-            None => match get_chatroom_id(&channel_slug).await {
-                Ok(id) => {
-                    cached_chatroom_id = Some(id);
-                    id
+        let channel_info = match cached_channel {
+            Some(info) => info,
+            None => match get_kick_channel_info(&channel_slug).await {
+                Ok(info) => {
+                    cached_channel = Some(info);
+                    info
                 }
                 Err(e) => {
                     let _ = tx.send(AppEvent::Status {
                         stream_id: stream_id.clone(),
                         status: StreamStatus::Error(format!(
-                            "{e} (reintentando en {}s)",
+                            "{e} (retrying in {}s)",
                             backoff.as_secs()
                         )),
                     });
@@ -65,6 +66,20 @@ pub async fn run(
                 }
             },
         };
+
+        if !loaded_channel_emotes {
+            loaded_channel_emotes = true;
+            if let Some(uid) = channel_info.user_id {
+                let emotes_clone = emotes.clone();
+                let slug_clone = channel_slug.clone();
+                tokio::spawn(async move {
+                    emotes_clone
+                        .load_kick_channel_emotes(&uid.to_string(), &slug_clone)
+                        .await;
+                });
+            }
+        }
+        let chatroom_id = channel_info.chatroom_id;
 
         let ws_stream = match connect_async(url).await {
             Ok((s, _)) => s,
@@ -221,7 +236,13 @@ fn is_valid_kick_slug(slug: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-async fn get_chatroom_id(slug: &str) -> Result<u64, String> {
+#[derive(Debug, Clone, Copy)]
+struct KickChannelInfo {
+    chatroom_id: u64,
+    user_id: Option<u64>,
+}
+
+async fn get_kick_channel_info(slug: &str) -> Result<KickChannelInfo, String> {
     if !is_valid_kick_slug(slug) {
         return Err("Invalid Kick channel slug".to_string());
     }
@@ -238,13 +259,20 @@ async fn get_chatroom_id(slug: &str) -> Result<u64, String> {
         if let Ok(resp) = client.get(&url).send().await {
             if resp.status().is_success() {
                 if let Ok(data) = resp.json::<Value>().await {
-                    if let Some(id) = data
+                    if let Some(chatroom_id) = data
                         .get("chatroom")
                         .and_then(|c| c.get("id"))
                         .and_then(|i| i.as_u64())
                         .or_else(|| data.get("chatroom_id").and_then(|i| i.as_u64()))
                     {
-                        return Ok(id);
+                        let user_id = data
+                            .get("user_id")
+                            .and_then(|i| i.as_u64())
+                            .or_else(|| data.pointer("/user/id").and_then(|i| i.as_u64()));
+                        return Ok(KickChannelInfo {
+                            chatroom_id,
+                            user_id,
+                        });
                     }
                 }
             }

@@ -9,7 +9,7 @@ English | [Español](README.es.md)
 
 Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **YouTube**, and **Kick** live chats in a single dark-mode window—no login or OAuth keys required.
 
-![MultiChat Viewer](assets/screenshot.png)
+![MultiChat Viewer — Live Chat](assets/screenshot.png)
 
 ## Platform Support
 
@@ -24,11 +24,20 @@ Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **
 
 ## Highlights
 
-- **Unified live feed** with per-platform filter pills, real-time text/author search, keyword highlighting, and optional bot-command (`!...`) filtering.
+- **Unified live feed** with per-platform filter pills, quick **Donations** filter, real-time text/author search, keyword highlighting, and optional bot-command (`!...`) filtering.
+- **Built-in OBS Browser Source overlay**: Enable the optional local overlay server (`http://127.0.0.1:8787/`) in Settings and drop it straight into OBS Studio as a transparent Browser Source—badges, colors, emotes, and Super Chats included.
 - **Right-click user actions** on any author to copy the message, copy the username, filter by author, or mute the user permanently.
-- **Pause & unread counter** so you can read older messages while tracking incoming count (`Pausado (+N)`).
-- **Session analytics** showing total messages, chat velocity (messages/min), unique chatters, donations/subs, platform distribution bar, and top 5 active chatters.
+- **Pause & unread counter** so you can read older messages while tracking incoming count (`Paused (+N)`).
+- **Session analytics & export**: Total messages, chat velocity (messages/min), unique chatters, donations/subs, platform distribution bar, top 5 active chatters, and one-click export to `.txt` or `.json`.
+- **English / Spanish UI toggle**: Switch languages live from Settings.
 - **Streamer overlay options**: Always-on-Top window pin, Windows per-window opacity slider, and local Text-to-Speech (all messages or donations/subs only).
+
+<details>
+<summary>View Session Statistics & Export screenshot</summary>
+
+![MultiChat Viewer — Session Statistics](assets/screenshot-stats.png)
+
+</details>
 
 ## Keyboard Shortcuts
 
@@ -42,20 +51,31 @@ Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **
 
 ## Download
 
-Grab `MultiChat-Viewer-windows-x64.exe` and `SHA256SUMS.txt` from [Releases](https://github.com/ignx-stack/multichat-viewer/releases).
+Grab the binary for your OS along with `SHA256SUMS.txt` from [Releases](https://github.com/ignx-stack/multichat-viewer/releases):
 
-To verify the checksum in PowerShell:
+- **Windows (x64):** `MultiChat-Viewer-windows-x64.exe`
+- **Linux (x86_64):** `MultiChat-Viewer-linux-x64`
+- **macOS (Apple Silicon):** `MultiChat-Viewer-macos-arm64`
+
+To verify the checksum on Windows (PowerShell):
 
 ```powershell
 Get-FileHash .\MultiChat-Viewer-windows-x64.exe -Algorithm SHA256
 ```
 
-## Build & Test from Source
-
-Requires [Rust](https://rustup.rs/) (2021 edition):
+Or on Linux / macOS:
 
 ```bash
-# Run unit tests and lints
+sha256sum -c SHA256SUMS.txt --ignore-missing
+```
+
+## Build & Test from Source
+
+Requires [Rust](https://rustup.rs/) (2021 edition). On Linux, see [CONTRIBUTING.md](CONTRIBUTING.md) for the native GTK/speech-dispatcher system packages.
+
+```bash
+# Run formatting, unit tests, and Clippy
+cargo fmt --check
 cargo test
 cargo clippy --all-targets -- -D warnings
 
@@ -70,9 +90,14 @@ The binary is built at `target/release/multichat-viewer-rust.exe` on Windows (`t
 
 ## Networking & Security
 
-- All connections use `rustls` with `webpki-roots` and explicit connect/request timeouts.
+- All outbound connections use `rustls` with `webpki-roots` and explicit connect/request timeouts.
 - Emote downloads enforce an `https://` allowlist restricted to official CDN hosts, cap responses at 2 MiB, and limit image decoding to `512x512` (8 MiB decoded buffer cap).
+- The optional OBS overlay server is disabled by default, binds strictly to `127.0.0.1` (localhost only), enforces a strict Content Security Policy, and renders all chat content safely without `innerHTML`.
 - Saved channels, muted users, and preferences are stored locally in your OS config folder (`dirs::config_dir()`).
+
+## Contributing & Changelog
+
+Contributions are welcome! Check [CONTRIBUTING.md](CONTRIBUTING.md) to get started and [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## License
 

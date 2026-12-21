@@ -9,7 +9,7 @@
 
 Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los chats en directo de **Twitch**, **YouTube** y **Kick** en una sola ventana, sin iniciar sesión ni configurar claves OAuth.
 
-![MultiChat Viewer](assets/screenshot.png)
+![MultiChat Viewer — Chat en vivo](assets/screenshot.png)
 
 ## Soporte por plataforma
 
@@ -24,11 +24,20 @@ Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los
 
 ## Características principales
 
-- **Feed unificado** con filtros por plataforma, búsqueda en tiempo real por texto o usuario, resaltado de palabras clave y opción para ocultar comandos de bots (`!...`).
+- **Feed unificado** con filtros por plataforma, filtro rápido de **Donaciones**, búsqueda en tiempo real por texto o usuario, resaltado de palabras clave y opción para ocultar comandos de bots (`!...`).
+- **Overlay nativo para OBS (Browser Source)**: Activa el servidor local opcional (`http://127.0.0.1:8787/`) en Configuración y añádelo directamente como Fuente de Navegador transparente en OBS Studio con insignias, colores, emotes y Super Chats.
 - **Menú contextual en usuarios** (clic derecho sobre el nombre) para copiar mensaje, copiar usuario, filtrar por usuario o silenciarlo.
 - **Pausa con contador de no leídos** para leer mensajes antiguos sin perder el ritmo (`Pausado (+N)`).
-- **Estadísticas de sesión** con total de mensajes, velocidad de chat (mensajes/min), usuarios únicos, donaciones/subs, barra de distribución por plataforma y top 5 usuarios más activos.
+- **Estadísticas de sesión y exportación**: total de mensajes, velocidad de chat (mensajes/min), usuarios únicos, donaciones/subs, barra de distribución por plataforma, top 5 usuarios más activos y exportación a `.txt` o `.json` con un clic.
+- **Selector de idioma (`English` / `Español`)** integrado en Configuración.
 - **Modo overlay**: ventana siempre encima, control de opacidad en Windows y lectura por voz (TTS) local para todo el chat o solo donaciones y suscripciones.
+
+<details>
+<summary>Ver captura de Estadísticas de sesión y exportación</summary>
+
+![MultiChat Viewer — Estadísticas de sesión](assets/screenshot-stats.png)
+
+</details>
 
 ## Atajos de teclado
 
@@ -42,20 +51,31 @@ Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los
 
 ## Descarga
 
-Descarga `MultiChat-Viewer-windows-x64.exe` junto a `SHA256SUMS.txt` desde [Releases](https://github.com/ignx-stack/multichat-viewer/releases).
+Descarga el binario para tu sistema operativo junto a `SHA256SUMS.txt` desde [Releases](https://github.com/ignx-stack/multichat-viewer/releases):
 
-Para verificar el archivo en PowerShell:
+- **Windows (x64):** `MultiChat-Viewer-windows-x64.exe`
+- **Linux (x86_64):** `MultiChat-Viewer-linux-x64`
+- **macOS (Apple Silicon):** `MultiChat-Viewer-macos-arm64`
+
+Para verificar el archivo en Windows (PowerShell):
 
 ```powershell
 Get-FileHash .\MultiChat-Viewer-windows-x64.exe -Algorithm SHA256
 ```
 
-## Compilar y probar desde el código fuente
-
-Necesitas [Rust](https://rustup.rs/) (edición 2021):
+O en Linux / macOS:
 
 ```bash
-# Ejecutar tests unitarios y Clippy
+sha256sum -c SHA256SUMS.txt --ignore-missing
+```
+
+## Compilar y probar desde el código fuente
+
+Necesitas [Rust](https://rustup.rs/) (edición 2021). En Linux, consulta [CONTRIBUTING.md](CONTRIBUTING.md) para ver los paquetes del sistema necesarios.
+
+```bash
+# Comprobar formato, tests unitarios y Clippy
+cargo fmt --check
 cargo test
 cargo clippy --all-targets -- -D warnings
 
@@ -70,9 +90,14 @@ El ejecutable queda en `target/release/multichat-viewer-rust.exe` en Windows (`t
 
 ## Red y seguridad
 
-- Todas las conexiones usan `rustls` con `webpki-roots` y timeouts explícitos.
+- Todas las conexiones salientes usan `rustls` con `webpki-roots` y timeouts explícitos.
 - Las imágenes de emotes solo se descargan por `https://` desde una lista blanca de CDNs oficiales, con límite de 2 MiB por archivo y `512x512` al decodificar (8 MiB máximo en memoria).
+- El servidor de overlay para OBS viene desactivado por defecto, escucha exclusivamente en `127.0.0.1` (solo local), aplica Content Security Policy estricta y renderiza todo el chat de forma segura sin `innerHTML`.
 - Los canales guardados, usuarios silenciados y ajustes se guardan localmente en la carpeta de configuración del sistema (`dirs::config_dir()`).
+
+## Contribuir y Changelog
+
+Las contribuciones son bienvenidas. Consulta [CONTRIBUTING.md](CONTRIBUTING.md) para empezar y [CHANGELOG.md](CHANGELOG.md) para ver el historial de cambios.
 
 ## Licencia
 

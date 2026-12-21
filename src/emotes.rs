@@ -1,11 +1,11 @@
-use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 use egui::ColorImage;
 use image::Limits;
 use regex::Regex;
 use reqwest::redirect::Policy;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 use tokio::sync::{mpsc, RwLock};
 
 use crate::types::{AppEvent, EmoteData, MessageToken, Platform};
@@ -114,7 +114,11 @@ impl EmoteStore {
         let mut map = HashMap::new();
 
         // 7TV global
-        if let Ok(resp) = client.get("https://7tv.io/v3/emote-sets/global").send().await {
+        if let Ok(resp) = client
+            .get("https://7tv.io/v3/emote-sets/global")
+            .send()
+            .await
+        {
             if let Ok(data) = resp.json::<Value>().await {
                 if let Some(emotes) = data.get("emotes").and_then(|e| e.as_array()) {
                     for emote in emotes {
@@ -188,10 +192,7 @@ impl EmoteStore {
             .await
         {
             if let Ok(data) = resp.json::<Value>().await {
-                if let Some(emotes) = data
-                    .pointer("/emote_set/emotes")
-                    .and_then(|e| e.as_array())
-                {
+                if let Some(emotes) = data.pointer("/emote_set/emotes").and_then(|e| e.as_array()) {
                     for emote in emotes {
                         add_7tv_emote(emote, &mut map);
                     }
@@ -240,9 +241,7 @@ impl EmoteStore {
         }
 
         let mut inner = self.inner.write().await;
-        inner
-            .channels
-            .insert(format!("twitch:{channel_name}"), map);
+        inner.channels.insert(format!("twitch:{channel_name}"), map);
     }
 
     pub async fn get_emotes_for_channel(&self, channel_key: &str) -> HashMap<String, EmoteData> {
@@ -522,16 +521,30 @@ mod tests {
 
     #[test]
     fn allows_only_https_official_emote_hosts() {
-        assert!(is_allowed_emote_url("https://cdn.7tv.app/emote/abc/1x.webp"));
-        assert!(is_allowed_emote_url("https://cdn.betterttv.net/emote/123/1x"));
-        assert!(is_allowed_emote_url("https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0"));
-        assert!(is_allowed_emote_url("https://files.kick.com/emotes/42/fullsize"));
+        assert!(is_allowed_emote_url(
+            "https://cdn.7tv.app/emote/abc/1x.webp"
+        ));
+        assert!(is_allowed_emote_url(
+            "https://cdn.betterttv.net/emote/123/1x"
+        ));
+        assert!(is_allowed_emote_url(
+            "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0"
+        ));
+        assert!(is_allowed_emote_url(
+            "https://files.kick.com/emotes/42/fullsize"
+        ));
         assert!(is_allowed_emote_url("https://yt3.ggpht.com/abc=w24-h24"));
 
-        assert!(!is_allowed_emote_url("http://cdn.7tv.app/emote/abc/1x.webp"));
+        assert!(!is_allowed_emote_url(
+            "http://cdn.7tv.app/emote/abc/1x.webp"
+        ));
         assert!(!is_allowed_emote_url("https://127.0.0.1/emote.png"));
-        assert!(!is_allowed_emote_url("https://evil.example/cdn.7tv.app/1x.webp"));
-        assert!(!is_allowed_emote_url("https://user:pass@cdn.7tv.app/1x.webp"));
+        assert!(!is_allowed_emote_url(
+            "https://evil.example/cdn.7tv.app/1x.webp"
+        ));
+        assert!(!is_allowed_emote_url(
+            "https://user:pass@cdn.7tv.app/1x.webp"
+        ));
         assert!(!is_allowed_emote_url("https://cdn.7tv.app:8443/1x.webp"));
         assert!(!is_allowed_emote_url("file:///C:/Windows/win.ini"));
     }
@@ -554,7 +567,12 @@ mod tests {
     #[test]
     fn twitch_tokenizer_ignores_malformed_ranges_without_panicking() {
         let map = HashMap::new();
-        let tokens = tokenize_message("hi", Platform::Twitch, &map, Some("25:0-18446744073709551615"));
+        let tokens = tokenize_message(
+            "hi",
+            Platform::Twitch,
+            &map,
+            Some("25:0-18446744073709551615"),
+        );
         assert_eq!(tokens.len(), 1);
     }
 }

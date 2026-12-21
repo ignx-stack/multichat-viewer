@@ -1,10 +1,10 @@
-use std::collections::HashMap;
-use std::sync::OnceLock;
-use std::time::Duration;
 use chrono::Local;
 use regex::Regex;
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT_LANGUAGE, COOKIE, USER_AGENT};
 use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 use crate::emotes::{is_allowed_emote_url, tokenize_text_with_emotes, EmoteStore};
@@ -129,7 +129,8 @@ pub async fn run(
     });
     ctx.request_repaint();
 
-    let api_url = format!("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key={api_key}");
+    let api_url =
+        format!("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key={api_key}");
     let channel_key = format!("youtube:{video_id}");
 
     while let Some(cont_token) = continuation {
@@ -158,8 +159,8 @@ pub async fn run(
                         }
                     }
 
-                    let cont = data
-                        .pointer("/continuationContents/liveChatContinuation/continuations/0");
+                    let cont =
+                        data.pointer("/continuationContents/liveChatContinuation/continuations/0");
                     continuation = cont
                         .and_then(|c| {
                             c.pointer("/timedContinuationData/continuation")
@@ -211,21 +212,22 @@ fn extract_live_chat_data(html: &str) -> Result<(Option<String>, String), String
     let re1 = RE1.get_or_init(|| {
         Regex::new(r#"(?s)window\["ytInitialData"\]\s*=\s*(\{.+?\});\s*</script>"#).unwrap()
     });
-    let re2 = RE2.get_or_init(|| {
-        Regex::new(r#"(?s)ytInitialData\s*=\s*(\{.+?\});\s*</script>"#).unwrap()
-    });
+    let re2 = RE2
+        .get_or_init(|| Regex::new(r#"(?s)ytInitialData\s*=\s*(\{.+?\});\s*</script>"#).unwrap());
 
     let caps = re1
         .captures(html)
         .or_else(|| re2.captures(html))
         .ok_or_else(|| "No live chat found - is this a live stream?".to_string())?;
 
-    let data: Value = serde_json::from_str(&caps[1])
-        .map_err(|_| "Failed to parse ytInitialData".to_string())?;
+    let data: Value =
+        serde_json::from_str(&caps[1]).map_err(|_| "Failed to parse ytInitialData".to_string())?;
 
     let renderer = data
         .pointer("/contents/liveChatRenderer")
-        .or_else(|| data.pointer("/contents/twoColumnWatchNextResults/conversationBar/liveChatRenderer"))
+        .or_else(|| {
+            data.pointer("/contents/twoColumnWatchNextResults/conversationBar/liveChatRenderer")
+        })
         .ok_or_else(|| "No live chat found - is this a live stream?".to_string())?;
 
     let cont = renderer.pointer("/continuations/0");
@@ -239,19 +241,19 @@ fn extract_live_chat_data(html: &str) -> Result<(Option<String>, String), String
         .map(|s| s.to_string())
         .ok_or_else(|| "Could not extract chat continuation token".to_string())?;
 
-    let key_re = KEY_RE.get_or_init(|| Regex::new(r#""INNERTUBE_API_KEY":"([A-Za-z0-9_-]{10,128})""#).unwrap());
+    let key_re = KEY_RE
+        .get_or_init(|| Regex::new(r#""INNERTUBE_API_KEY":"([A-Za-z0-9_-]{10,128})""#).unwrap());
     let api_key = key_re
         .captures(html)
         .map(|c| c[1].to_string())
-        .ok_or_else(|| "Could not extract YouTube Innertube API key from live chat page".to_string())?;
+        .ok_or_else(|| {
+            "Could not extract YouTube Innertube API key from live chat page".to_string()
+        })?;
 
     Ok((Some(continuation), api_key))
 }
 
-fn parse_yt_action(
-    action: &Value,
-    emote_map: &HashMap<String, EmoteData>,
-) -> Option<ChatMessage> {
+fn parse_yt_action(action: &Value, emote_map: &HashMap<String, EmoteData>) -> Option<ChatMessage> {
     let item = action.pointer("/addChatItemAction/item")?;
     if let Some(msg) = item.get("liveChatTextMessageRenderer") {
         return parse_yt_message(msg, emote_map);
@@ -293,10 +295,7 @@ fn extract_yt_runs(
                     .to_string();
                 raw_text.push_str(&label);
                 if is_allowed_emote_url(&url) {
-                    tokens.push(MessageToken::Emote(EmoteData {
-                        name: label,
-                        url,
-                    }));
+                    tokens.push(MessageToken::Emote(EmoteData { name: label, url }));
                 }
             }
         }
@@ -342,18 +341,17 @@ fn extract_yt_badges(item: &Value) -> (bool, bool) {
     (is_owner, is_moderator)
 }
 
-fn parse_yt_message(
-    item: &Value,
-    emote_map: &HashMap<String, EmoteData>,
-) -> Option<ChatMessage> {
+fn parse_yt_message(item: &Value, emote_map: &HashMap<String, EmoteData>) -> Option<ChatMessage> {
     let author_name = item
         .pointer("/authorName/simpleText")
         .and_then(|a| a.as_str())
         .unwrap_or("Unknown")
         .to_string();
 
-    let (raw_text, tokens) =
-        extract_yt_runs(item.pointer("/message/runs").and_then(|r| r.as_array()), emote_map);
+    let (raw_text, tokens) = extract_yt_runs(
+        item.pointer("/message/runs").and_then(|r| r.as_array()),
+        emote_map,
+    );
     let (is_owner, is_moderator) = extract_yt_badges(item);
 
     Some(ChatMessage {
@@ -391,8 +389,10 @@ fn parse_yt_paid_message(
         format!("Super Chat {amount}")
     };
 
-    let (raw_text, tokens) =
-        extract_yt_runs(item.pointer("/message/runs").and_then(|r| r.as_array()), emote_map);
+    let (raw_text, tokens) = extract_yt_runs(
+        item.pointer("/message/runs").and_then(|r| r.as_array()),
+        emote_map,
+    );
     let (is_owner, is_moderator) = extract_yt_badges(item);
 
     Some(ChatMessage {
@@ -474,8 +474,10 @@ fn parse_yt_membership(
         })
         .unwrap_or_else(|| "se ha hecho miembro".to_string());
 
-    let (raw_text, tokens) =
-        extract_yt_runs(item.pointer("/message/runs").and_then(|r| r.as_array()), emote_map);
+    let (raw_text, tokens) = extract_yt_runs(
+        item.pointer("/message/runs").and_then(|r| r.as_array()),
+        emote_map,
+    );
     let (is_owner, is_moderator) = extract_yt_badges(item);
 
     Some(ChatMessage {

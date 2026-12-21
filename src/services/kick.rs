@@ -1,8 +1,8 @@
-use std::collections::HashMap;
-use std::time::Duration;
 use chrono::Local;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
@@ -253,11 +253,11 @@ async fn get_chatroom_id(slug: &str) -> Result<u64, String> {
     Err(format!("Could not get chatroom ID for {slug}"))
 }
 
-fn parse_kick_message(
-    msg: &Value,
-    emote_map: &HashMap<String, EmoteData>,
-) -> Option<ChatMessage> {
-    let msg_type = msg.get("type").and_then(|t| t.as_str()).unwrap_or("message");
+fn parse_kick_message(msg: &Value, emote_map: &HashMap<String, EmoteData>) -> Option<ChatMessage> {
+    let msg_type = msg
+        .get("type")
+        .and_then(|t| t.as_str())
+        .unwrap_or("message");
     if msg_type != "message" && msg_type != "reply" {
         return None;
     }
@@ -270,10 +270,8 @@ fn parse_kick_message(
         .and_then(|u| u.as_str())
         .unwrap_or("Anonymous")
         .to_string();
-    let author_color = ensure_readable_color(
-        identity.get("color").and_then(|c| c.as_str()),
-        &author_name,
-    );
+    let author_color =
+        ensure_readable_color(identity.get("color").and_then(|c| c.as_str()), &author_name);
 
     let mut is_owner = false;
     let mut is_moderator = false;
@@ -300,7 +298,10 @@ fn parse_kick_message(
         .get("replied_to")
         .or_else(|| msg.get("reply"))
         .or_else(|| msg.get("reply_to"))
-        .or_else(|| msg.get("metadata").and_then(|m| m.get("reply").or_else(|| m.get("replied_to"))));
+        .or_else(|| {
+            msg.get("metadata")
+                .and_then(|m| m.get("reply").or_else(|| m.get("replied_to")))
+        });
 
     let reply_to = replied_obj.map(|r| ReplyTo {
         user: r
@@ -446,7 +447,10 @@ mod tests {
         assert_eq!(sub.donation_text.as_deref(), Some("se ha suscrito"));
 
         let resub = parse_kick_subscription(&json!({ "username": "Bob", "months": 4 })).unwrap();
-        assert_eq!(resub.donation_text.as_deref(), Some("se ha resuscrito (4 meses)"));
+        assert_eq!(
+            resub.donation_text.as_deref(),
+            Some("se ha resuscrito (4 meses)")
+        );
 
         let gift1 = parse_kick_gifted_subscriptions(&json!({
             "gifter_username": "Patron",

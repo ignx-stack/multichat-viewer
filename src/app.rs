@@ -1,10 +1,10 @@
+use eframe::egui::{
+    self, Color32, RichText, Rounding, Stroke, TextureHandle, TextureOptions, Vec2, ViewportCommand,
+};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
-use eframe::egui::{
-    self, Color32, RichText, Rounding, Stroke, TextureHandle, TextureOptions, Vec2, ViewportCommand,
-};
 use tokio::sync::{mpsc, watch};
 
 use crate::emotes::{spawn_emote_download, EmoteStore};
@@ -296,8 +296,8 @@ impl MultiChatApp {
     }
 
     fn connect_stream(&mut self, url: &str, ctx: &egui::Context) -> Result<(), String> {
-        let parsed =
-            parse_stream_url(url).ok_or_else(|| "No se pudo interpretar la URL del stream".to_string())?;
+        let parsed = parse_stream_url(url)
+            .ok_or_else(|| "No se pudo interpretar la URL del stream".to_string())?;
         let id = format!("{}:{}", parsed.platform.as_str(), parsed.channel);
 
         if self.streams.iter().any(|s| s.id == id) {
@@ -596,11 +596,19 @@ impl eframe::App for MultiChatApp {
                 let chat_active = self.active_tab == ActiveTab::Chat;
                 let chat_btn = egui::Button::new(
                     RichText::new("Multistream Chat")
-                        .color(if chat_active { TEXT_PRIMARY } else { TEXT_MUTED })
+                        .color(if chat_active {
+                            TEXT_PRIMARY
+                        } else {
+                            TEXT_MUTED
+                        })
                         .size(13.5)
                         .strong(),
                 )
-                .fill(if chat_active { ACCENT_VIOLET } else { Color32::TRANSPARENT })
+                .fill(if chat_active {
+                    ACCENT_VIOLET
+                } else {
+                    Color32::TRANSPARENT
+                })
                 .stroke(Stroke::NONE)
                 .rounding(Rounding::same(12.0))
                 .min_size(Vec2::new(ui.available_width(), 44.0));
@@ -614,10 +622,18 @@ impl eframe::App for MultiChatApp {
                 let stats_active = self.active_tab == ActiveTab::Stats;
                 let stats_btn = egui::Button::new(
                     RichText::new("Estadísticas")
-                        .color(if stats_active { TEXT_PRIMARY } else { TEXT_MUTED })
+                        .color(if stats_active {
+                            TEXT_PRIMARY
+                        } else {
+                            TEXT_MUTED
+                        })
                         .size(13.5),
                 )
-                .fill(if stats_active { ACCENT_VIOLET } else { Color32::TRANSPARENT })
+                .fill(if stats_active {
+                    ACCENT_VIOLET
+                } else {
+                    Color32::TRANSPARENT
+                })
                 .stroke(Stroke::NONE)
                 .rounding(Rounding::same(12.0))
                 .min_size(Vec2::new(ui.available_width(), 38.0));
@@ -628,15 +644,12 @@ impl eframe::App for MultiChatApp {
 
                 ui.add_space(6.0);
 
-                let cfg_btn = egui::Button::new(
-                    RichText::new("Configuración")
-                        .color(TEXT_MUTED)
-                        .size(13.5),
-                )
-                .fill(Color32::TRANSPARENT)
-                .stroke(Stroke::NONE)
-                .rounding(Rounding::same(12.0))
-                .min_size(Vec2::new(ui.available_width(), 38.0));
+                let cfg_btn =
+                    egui::Button::new(RichText::new("Configuración").color(TEXT_MUTED).size(13.5))
+                        .fill(Color32::TRANSPARENT)
+                        .stroke(Stroke::NONE)
+                        .rounding(Rounding::same(12.0))
+                        .min_size(Vec2::new(ui.available_width(), 38.0));
 
                 if ui.add(cfg_btn).clicked() {
                     self.show_settings_modal = true;
@@ -647,8 +660,16 @@ impl eframe::App for MultiChatApp {
                         .streams
                         .iter()
                         .any(|s| s.status == StreamStatus::Connected);
-                    let dot_color = if any_connected { LIVE_GREEN } else { TEXT_MUTED };
-                    let status_text = if any_connected { "En vivo" } else { "En espera" };
+                    let dot_color = if any_connected {
+                        LIVE_GREEN
+                    } else {
+                        TEXT_MUTED
+                    };
+                    let status_text = if any_connected {
+                        "En vivo"
+                    } else {
+                        "En espera"
+                    };
 
                     egui::Frame::none()
                         .fill(BG_CARD)
@@ -856,7 +877,11 @@ impl eframe::App for MultiChatApp {
                         .add(
                             egui::Button::new(
                                 RichText::new("Todos")
-                                    .color(if all_selected { TEXT_PRIMARY } else { TEXT_MUTED })
+                                    .color(if all_selected {
+                                        TEXT_PRIMARY
+                                    } else {
+                                        TEXT_MUTED
+                                    })
                                     .size(12.5)
                                     .strong(),
                             )
@@ -960,15 +985,16 @@ impl eframe::App for MultiChatApp {
                             .margin(egui::Margin::symmetric(12.0, 8.0)),
                     );
 
-                    let enter =
-                        resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
                     let send_clicked = ui
                         .add(
-                            egui::Button::new(RichText::new(">").color(Color32::WHITE).size(15.0).strong())
-                                .fill(ACCENT_VIOLET)
-                                .rounding(Rounding::same(10.0))
-                                .min_size(Vec2::new(42.0, 34.0)),
+                            egui::Button::new(
+                                RichText::new(">").color(Color32::WHITE).size(15.0).strong(),
+                            )
+                            .fill(ACCENT_VIOLET)
+                            .rounding(Rounding::same(10.0))
+                            .min_size(Vec2::new(42.0, 34.0)),
                         )
                         .clicked();
 
@@ -1104,9 +1130,12 @@ impl eframe::App for MultiChatApp {
 
                                     if let Some(ref reply) = msg.reply_to {
                                         ui.label(
-                                            RichText::new(format!("↪ @{}: {}", reply.user, reply.text))
-                                                .color(TEXT_MUTED)
-                                                .size((font_size - 2.5).max(10.0)),
+                                            RichText::new(format!(
+                                                "↪ @{}: {}",
+                                                reply.user, reply.text
+                                            ))
+                                            .color(TEXT_MUTED)
+                                            .size((font_size - 2.5).max(10.0)),
                                         );
                                     }
 
@@ -1452,14 +1481,10 @@ impl eframe::App for MultiChatApp {
                                     .show(ui, |ui| {
                                         ui.horizontal(|ui| {
                                             ui.label(
-                                                RichText::new(muted)
-                                                    .color(TEXT_PRIMARY)
-                                                    .size(11.5),
+                                                RichText::new(muted).color(TEXT_PRIMARY).size(11.5),
                                             );
                                             if ui
-                                                .small_button(
-                                                    RichText::new("×").color(TEXT_MUTED),
-                                                )
+                                                .small_button(RichText::new("×").color(TEXT_MUTED))
                                                 .clicked()
                                             {
                                                 to_unmute = Some(muted.clone());
@@ -1498,7 +1523,8 @@ impl MultiChatApp {
                 );
                 ui.add_space(12.0);
 
-                let elapsed_mins = (self.session_start.elapsed().as_secs_f64() / 60.0).max(1.0 / 60.0);
+                let elapsed_mins =
+                    (self.session_start.elapsed().as_secs_f64() / 60.0).max(1.0 / 60.0);
                 let msgs_per_min = if self.total_messages_seen == 0 {
                     0.0
                 } else {
@@ -1506,7 +1532,8 @@ impl MultiChatApp {
                 };
                 let donations_count = self.messages.iter().filter(|m| m.is_donation).count();
 
-                let mut chatter_counts: HashMap<(Platform, String), (String, usize)> = HashMap::new();
+                let mut chatter_counts: HashMap<(Platform, String), (String, usize)> =
+                    HashMap::new();
                 for msg in &self.messages {
                     let key = (msg.platform, msg.author_name.to_lowercase());
                     let entry = chatter_counts
@@ -1528,11 +1555,7 @@ impl MultiChatApp {
                             format!("{msgs_per_min:.1}"),
                             Color32::from_rgb(0x38, 0xBD, 0xF8),
                         ),
-                        (
-                            "Usuarios únicos",
-                            format!("{unique_chatters}"),
-                            LIVE_GREEN,
-                        ),
+                        ("Usuarios únicos", format!("{unique_chatters}"), LIVE_GREEN),
                         (
                             "Donaciones / Subs",
                             format!("{donations_count}"),
@@ -1550,10 +1573,7 @@ impl MultiChatApp {
                                 ui.vertical(|ui| {
                                     ui.label(RichText::new(title).color(TEXT_MUTED).size(12.0));
                                     ui.label(
-                                        RichText::new(val)
-                                            .color(TEXT_PRIMARY)
-                                            .size(24.0)
-                                            .strong(),
+                                        RichText::new(val).color(TEXT_PRIMARY).size(24.0).strong(),
                                     );
                                 });
                             });

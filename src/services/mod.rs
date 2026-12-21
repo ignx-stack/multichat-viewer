@@ -2,10 +2,10 @@ pub mod kick;
 pub mod twitch;
 pub mod youtube;
 
-use std::time::Duration;
-use tokio::sync::{mpsc, watch};
 use crate::emotes::EmoteStore;
 use crate::types::{AppEvent, Platform};
+use std::time::Duration;
+use tokio::sync::{mpsc, watch};
 
 pub const INITIAL_RECONNECT_DELAY: Duration = Duration::from_secs(2);
 pub const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(30);

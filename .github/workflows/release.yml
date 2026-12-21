@@ -7,28 +7,60 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag de versión a publicar (ej. v0.1.0)"
+        description: "Version tag to publish (e.g. v0.2.0)"
         required: true
-        default: "v0.1.0"
+        default: "v0.2.0"
 
 permissions:
   contents: write
 
 jobs:
-  release-windows:
-    name: Build & Publish Windows Release
-    runs-on: windows-latest
+  build:
+    name: Build (${{ matrix.artifact_name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bin_path: target/release/multichat-viewer-rust.exe
+            artifact_name: MultiChat-Viewer-windows-x64.exe
+          - os: ubuntu-latest
+            bin_path: target/release/multichat-viewer-rust
+            artifact_name: MultiChat-Viewer-linux-x64
+          - os: macos-latest
+            bin_path: target/release/multichat-viewer-rust
+            artifact_name: MultiChat-Viewer-macos-arm64
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libspeechd-dev \
+            libclang-dev \
+            clang \
+            pkg-config \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libgtk-3-dev \
+            libatk1.0-dev
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
 
       - name: Run unit tests
         run: cargo test
@@ -36,16 +68,38 @@ jobs:
       - name: Verify code quality (Clippy)
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Build Windows release executable
+      - name: Build release binary
         run: cargo build --release
 
-      - name: Package release assets and SHA256 checksum
-        shell: pwsh
+      - name: Stage binary artifact
+        shell: bash
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/release/multichat-viewer-rust.exe" "dist/MultiChat-Viewer-windows-x64.exe"
-          $hash = (Get-FileHash "dist/MultiChat-Viewer-windows-x64.exe" -Algorithm SHA256).Hash.ToLower()
-          "$hash  MultiChat-Viewer-windows-x64.exe" | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding Ascii
+          mkdir -p dist
+          cp "${{ matrix.bin_path }}" "dist/${{ matrix.artifact_name }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/${{ matrix.artifact_name }}
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist
+        run: |
+          chmod +x MultiChat-Viewer-linux-x64 MultiChat-Viewer-macos-arm64 || true
+          sha256sum MultiChat-Viewer-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -55,4 +109,6 @@ jobs:
           generate_release_notes: true
           files: |
             dist/MultiChat-Viewer-windows-x64.exe
+            dist/MultiChat-Viewer-linux-x64
+            dist/MultiChat-Viewer-macos-arm64
             dist/SHA256SUMS.txt

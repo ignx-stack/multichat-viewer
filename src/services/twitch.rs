@@ -1,6 +1,6 @@
-use std::collections::HashMap;
 use chrono::Local;
 use futures_util::{SinkExt, StreamExt};
+use std::collections::HashMap;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 use uuid::Uuid;
@@ -196,10 +196,7 @@ fn unescape_tag(v: &str) -> String {
         .replace("\\n", "\n")
 }
 
-fn parse_irc_line(
-    line: &str,
-    emote_map: &HashMap<String, EmoteData>,
-) -> Option<ChatMessage> {
+fn parse_irc_line(line: &str, emote_map: &HashMap<String, EmoteData>) -> Option<ChatMessage> {
     let (tags, rest) = if let Some(stripped) = line.strip_prefix('@') {
         let (t, r) = stripped.split_once(' ')?;
         (parse_tags(t), r)
@@ -238,8 +235,15 @@ fn parse_irc_line(
             match msg_id {
                 "sub" | "resub" => {
                     is_donation = true;
-                    let months = tags.get("msg-param-cumulative-months").map(|s| s.as_str()).unwrap_or("1");
-                    let plan = match tags.get("msg-param-sub-plan").map(|s| s.as_str()).unwrap_or("") {
+                    let months = tags
+                        .get("msg-param-cumulative-months")
+                        .map(|s| s.as_str())
+                        .unwrap_or("1");
+                    let plan = match tags
+                        .get("msg-param-sub-plan")
+                        .map(|s| s.as_str())
+                        .unwrap_or("")
+                    {
                         "Prime" => "Prime",
                         "1000" => "Tier 1",
                         "2000" => "Tier 2",
@@ -258,12 +262,17 @@ fn parse_irc_line(
                         .or_else(|| tags.get("msg-param-recipient-user-name"))
                         .map(|s| s.as_str())
                         .unwrap_or("alguien");
-                    let plan = match tags.get("msg-param-sub-plan").map(|s| s.as_str()).unwrap_or("") {
+                    let plan = match tags
+                        .get("msg-param-sub-plan")
+                        .map(|s| s.as_str())
+                        .unwrap_or("")
+                    {
                         "1000" => "Tier 1",
                         "2000" => "Tier 2",
                         _ => "Tier 3",
                     };
-                    donation_text = Some(format!("ha regalado una suscripcion {plan} a {recipient}"));
+                    donation_text =
+                        Some(format!("ha regalado una suscripcion {plan} a {recipient}"));
                 }
                 _ => return None,
             }
@@ -306,7 +315,8 @@ fn parse_irc_line(
     );
 
     let reply_to = match (
-        tags.get("reply-parent-display-name").filter(|s| !s.is_empty()),
+        tags.get("reply-parent-display-name")
+            .filter(|s| !s.is_empty()),
         tags.get("reply-parent-msg-body").filter(|s| !s.is_empty()),
     ) {
         (Some(u), Some(t)) => Some(ReplyTo {
@@ -358,7 +368,10 @@ mod tests {
         let bits_line = "@bits=500;display-name=Supporter :sup!sup@sup.tmi.twitch.tv PRIVMSG #chan :Cheer500 vamos!";
         let bits_msg = parse_irc_line(bits_line, &HashMap::new()).expect("bits msg");
         assert!(bits_msg.is_donation);
-        assert_eq!(bits_msg.donation_text.as_deref(), Some("ha enviado 500 bits"));
+        assert_eq!(
+            bits_msg.donation_text.as_deref(),
+            Some("ha enviado 500 bits")
+        );
 
         let resub_line = "@display-name=SubUser;msg-id=resub;msg-param-cumulative-months=6;msg-param-sub-plan=Prime :tmi.twitch.tv USERNOTICE #chan :feliz directo";
         let resub_msg = parse_irc_line(resub_line, &HashMap::new()).expect("resub msg");

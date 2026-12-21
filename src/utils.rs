@@ -1,12 +1,11 @@
-use std::sync::OnceLock;
+use crate::types::Platform;
 use egui::Color32;
 use regex::Regex;
-use crate::types::Platform;
+use std::sync::OnceLock;
 
 const CHAT_COLORS: &[&str] = &[
-    "#FF0000", "#0000FF", "#008000", "#B22222", "#FF7F50",
-    "#9ACD32", "#FF4500", "#2E8B57", "#DAA520", "#D2691E",
-    "#5F9EA0", "#1E90FF", "#FF69B4", "#8A2BE2", "#00FF7F",
+    "#FF0000", "#0000FF", "#008000", "#B22222", "#FF7F50", "#9ACD32", "#FF4500", "#2E8B57",
+    "#DAA520", "#D2691E", "#5F9EA0", "#1E90FF", "#FF69B4", "#8A2BE2", "#00FF7F",
 ];
 
 pub fn hash_color(name: &str) -> String {
@@ -90,8 +89,17 @@ fn extract_twitch_channel(input: &str) -> Option<String> {
     let caps = url_re.captures(trimmed)?;
     let candidate = caps[1].to_lowercase();
     let reserved = [
-        "directory", "p", "downloads", "jobs", "turbo", "settings",
-        "subscriptions", "inventory", "drops", "wallet", "videos",
+        "directory",
+        "p",
+        "downloads",
+        "jobs",
+        "turbo",
+        "settings",
+        "subscriptions",
+        "inventory",
+        "drops",
+        "wallet",
+        "videos",
     ];
     if reserved.contains(&candidate.as_str()) {
         return None;
@@ -123,7 +131,8 @@ fn extract_kick_channel(input: &str) -> Option<String> {
 
     let trimmed = input.trim();
     let url_re = URL_RE.get_or_init(|| {
-        Regex::new(r"(?i)^(?:https?://)?(?:www\.)?kick\.com/([a-zA-Z0-9_-]{1,64})(?:/|$|\?)").unwrap()
+        Regex::new(r"(?i)^(?:https?://)?(?:www\.)?kick\.com/([a-zA-Z0-9_-]{1,64})(?:/|$|\?)")
+            .unwrap()
     });
     let caps = url_re.captures(trimmed)?;
     Some(caps[1].to_lowercase())
@@ -161,7 +170,13 @@ mod tests {
 
     #[test]
     fn parses_hex_colors_safely() {
-        assert_eq!(parse_hex_color("#9146FF"), Color32::from_rgb(0x91, 0x46, 0xFF));
-        assert_eq!(parse_hex_color("invalid"), Color32::from_rgb(0x60, 0xA5, 0xFA));
+        assert_eq!(
+            parse_hex_color("#9146FF"),
+            Color32::from_rgb(0x91, 0x46, 0xFF)
+        );
+        assert_eq!(
+            parse_hex_color("invalid"),
+            Color32::from_rgb(0x60, 0xA5, 0xFA)
+        );
     }
 }

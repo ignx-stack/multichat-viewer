@@ -86,6 +86,25 @@ pub enum Language {
     Es,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ObsOverlayTheme {
+    #[default]
+    Neon,
+    Minimal,
+    Compact,
+}
+
+impl ObsOverlayTheme {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ObsOverlayTheme::Neon => "neon",
+            ObsOverlayTheme::Minimal => "minimal",
+            ObsOverlayTheme::Compact => "compact",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
@@ -101,6 +120,11 @@ pub struct AppSettings {
     pub muted_users: Vec<String>,
     pub obs_overlay_enabled: bool,
     pub obs_overlay_port: u16,
+    pub obs_overlay_theme: ObsOverlayTheme,
+    pub obs_overlay_fade_secs: u16,
+    pub obs_overlay_font_size: u16,
+    pub obs_overlay_show_badges: bool,
+    pub obs_overlay_show_timestamps: bool,
     pub animate_emotes: bool,
 }
 
@@ -119,6 +143,11 @@ impl Default for AppSettings {
             muted_users: Vec::new(),
             obs_overlay_enabled: false,
             obs_overlay_port: 8787,
+            obs_overlay_theme: ObsOverlayTheme::default(),
+            obs_overlay_fade_secs: 0,
+            obs_overlay_font_size: 16,
+            obs_overlay_show_badges: true,
+            obs_overlay_show_timestamps: false,
             animate_emotes: true,
         }
     }

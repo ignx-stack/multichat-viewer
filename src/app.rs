@@ -14,8 +14,8 @@ use crate::obs_overlay::ObsOverlayHandle;
 use crate::services::spawn_service;
 use crate::tts_worker::TtsWorker;
 use crate::types::{
-    AppEvent, AppSettings, ChatMessage, ConnectedStream, Language, MessageToken, PersistedState,
-    Platform, ReplyTo, StreamStatus,
+    AppEvent, AppSettings, ChatMessage, ConnectedStream, Language, MessageToken, ObsOverlayTheme,
+    PersistedState, Platform, ReplyTo, StreamStatus,
 };
 use crate::utils::{parse_hex_color, parse_stream_url, platform_color};
 use crate::window_opacity::set_window_opacity;
@@ -1672,13 +1672,82 @@ impl eframe::App for MultiChatApp {
                                 obs_changed = true;
                             }
                             if let Some(ref handle) = self.obs_overlay {
-                                let url = handle.url();
-                                ui.label(RichText::new(&url).color(LIVE_GREEN).size(11.5));
+                                let url = handle.url_with_settings(&self.settings);
                                 if ui.small_button(tr.btn_copy_url).clicked() {
                                     ctx.copy_text(url);
                                 }
+                                if ui.small_button(tr.btn_obs_test).clicked() {
+                                    handle.send_test_message();
+                                }
                             }
                         });
+                        ui.horizontal(|ui| {
+                            ui.label(tr.setting_obs_theme);
+                            for (theme, label) in [
+                                (ObsOverlayTheme::Neon, "Neon"),
+                                (ObsOverlayTheme::Minimal, "Minimal"),
+                                (ObsOverlayTheme::Compact, "Compact"),
+                            ] {
+                                if ui
+                                    .selectable_value(
+                                        &mut self.settings.obs_overlay_theme,
+                                        theme,
+                                        label,
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label(tr.setting_font_size);
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut self.settings.obs_overlay_font_size)
+                                        .range(12..=32)
+                                        .suffix("px"),
+                                )
+                                .changed()
+                            {
+                                changed = true;
+                            }
+                            ui.label(tr.setting_obs_fade);
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut self.settings.obs_overlay_fade_secs)
+                                        .range(0..=300)
+                                        .suffix("s"),
+                                )
+                                .changed()
+                            {
+                                changed = true;
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            if ui
+                                .checkbox(
+                                    &mut self.settings.obs_overlay_show_badges,
+                                    tr.setting_obs_badges,
+                                )
+                                .changed()
+                            {
+                                changed = true;
+                            }
+                            if ui
+                                .checkbox(
+                                    &mut self.settings.obs_overlay_show_timestamps,
+                                    tr.setting_show_timestamps,
+                                )
+                                .changed()
+                            {
+                                changed = true;
+                            }
+                        });
+                        if let Some(ref handle) = self.obs_overlay {
+                            let url = handle.url_with_settings(&self.settings);
+                            ui.label(RichText::new(url).color(LIVE_GREEN).size(10.5));
+                        }
                     });
                     if obs_changed {
                         self.sync_obs_overlay();

@@ -5,7 +5,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, watch};
 
 use crate::emotes::is_allowed_emote_url;
-use crate::types::{ChatMessage, MessageToken};
+use crate::types::{AppSettings, ChatMessage, MessageToken, Platform};
+use chrono::Local;
 
 const MAX_REQUEST_BYTES: usize = 4096;
 const BROADCAST_CAPACITY: usize = 128;
@@ -83,8 +84,8 @@ impl ObsOverlayHandle {
         self.port
     }
 
-    pub fn url(&self) -> String {
-        format!("http://127.0.0.1:{}/", self.port)
+    pub fn url_with_settings(&self, settings: &AppSettings) -> String {
+        build_overlay_url(self.port, settings)
     }
 
     pub fn broadcast(&self, msg: &ChatMessage) {
@@ -93,9 +94,47 @@ impl ObsOverlayHandle {
         }
     }
 
+    pub fn send_test_message(&self) {
+        let sample = ChatMessage {
+            platform: Platform::Twitch,
+            author_name: "MultiChat_Preview".into(),
+            author_color: "#A78BFA".into(),
+            is_owner: false,
+            is_moderator: true,
+            tokens: vec![MessageToken::Text(
+                "OBS Browser Source overlay connected and ready!".into(),
+            )],
+            raw_text: "OBS Browser Source overlay connected and ready!".into(),
+            timestamp: Local::now(),
+            is_donation: true,
+            donation_text: Some("Test Alert".into()),
+            reply_to: None,
+        };
+        self.broadcast(&sample);
+    }
+
     pub fn stop(self) {
         let _ = self.shutdown_tx.send(true);
     }
+}
+
+pub fn build_overlay_url(port: u16, settings: &AppSettings) -> String {
+    let font = settings.obs_overlay_font_size.clamp(12, 32);
+    let fade = settings.obs_overlay_fade_secs.min(300);
+    let badges = if settings.obs_overlay_show_badges {
+        1
+    } else {
+        0
+    };
+    let ts = if settings.obs_overlay_show_timestamps {
+        1
+    } else {
+        0
+    };
+    format!(
+        "http://127.0.0.1:{port}/?theme={}&font={font}&fade={fade}&badges={badges}&ts={ts}",
+        settings.obs_overlay_theme.as_str()
+    )
 }
 
 fn serialize_overlay_message(msg: &ChatMessage) -> Option<String> {
@@ -248,14 +287,39 @@ const OVERLAY_HTML: &str = r##"<!DOCTYPE html>
     border-radius: 10px;
     padding: 7px 11px;
     line-height: 1.38;
-    font-size: 16px;
+    font-size: var(--chat-font-size, 16px);
     word-wrap: break-word;
     animation: fadeIn 0.18s ease-out;
+    transition: opacity 0.4s ease;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   }
+  body.theme-minimal .row {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 2px 4px;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.85);
+  }
+  body.theme-compact #feed { gap: 3px; }
+  body.theme-compact .row {
+    padding: 4px 8px;
+    border-radius: 6px;
+    line-height: 1.25;
+  }
+  .row.fading { opacity: 0; }
   .row.donation {
     background: rgba(202, 138, 4, 0.32);
     border-color: rgba(251, 191, 36, 0.85);
+  }
+  body.theme-minimal .row.donation {
+    background: rgba(202, 138, 4, 0.25);
+    border-left: 3px solid #fbbf24;
+    padding-left: 8px;
+  }
+  .ts {
+    color: rgba(245, 243, 255, 0.65);
+    font-size: 0.78em;
+    margin-right: 6px;
   }
   .badge {
     display: inline-block;
@@ -293,6 +357,18 @@ const OVERLAY_HTML: &str = r##"<!DOCTYPE html>
 <body>
 <div id="feed"></div>
 <script>
+  const params = new URLSearchParams(window.location.search);
+  const theme = params.get("theme") || "neon";
+  const fontPx = Math.min(32, Math.max(12, parseInt(params.get("font") || "16", 10) || 16));
+  const fadeSecs = Math.min(300, Math.max(0, parseInt(params.get("fade") || "0", 10) || 0));
+  const showBadges = params.get("badges") !== "0";
+  const showTs = params.get("ts") === "1";
+
+  document.documentElement.style.setProperty("--chat-font-size", fontPx + "px");
+  if (theme === "minimal" || theme === "compact") {
+    document.body.classList.add("theme-" + theme);
+  }
+
   const feed = document.getElementById("feed");
   const MAX_ROWS = 35;
 
@@ -300,10 +376,19 @@ const OVERLAY_HTML: &str = r##"<!DOCTYPE html>
     const row = document.createElement("div");
     row.className = msg.is_donation ? "row donation" : "row";
 
-    const badge = document.createElement("span");
-    badge.className = "badge " + msg.platform;
-    badge.textContent = msg.platform_label;
-    row.appendChild(badge);
+    if (showBadges) {
+      const badge = document.createElement("span");
+      badge.className = "badge " + msg.platform;
+      badge.textContent = msg.platform_label;
+      row.appendChild(badge);
+    }
+
+    if (showTs && msg.timestamp) {
+      const ts = document.createElement("span");
+      ts.className = "ts";
+      ts.textContent = msg.timestamp;
+      row.appendChild(ts);
+    }
 
     if (msg.is_owner) {
       const role = document.createElement("span");
@@ -349,6 +434,14 @@ const OVERLAY_HTML: &str = r##"<!DOCTYPE html>
     feed.appendChild(row);
     while (feed.children.length > MAX_ROWS) {
       feed.removeChild(feed.firstChild);
+    }
+    if (fadeSecs > 0) {
+      setTimeout(() => {
+        row.classList.add("fading");
+        setTimeout(() => {
+          if (row.parentNode === feed) feed.removeChild(row);
+        }, 450);
+      }, fadeSecs * 1000);
     }
   }
 
@@ -422,5 +515,23 @@ mod tests {
         assert_eq!(parsed["tokens"][0]["kind"], "emote");
         assert_eq!(parsed["tokens"][1]["kind"], "text");
         assert_eq!(parsed["tokens"][1]["text"], "BadEmote");
+    }
+
+    #[test]
+    fn builds_obs_overlay_url_with_clamped_query_params() {
+        let settings = AppSettings {
+            obs_overlay_theme: crate::types::ObsOverlayTheme::Minimal,
+            obs_overlay_font_size: 20,
+            obs_overlay_fade_secs: 15,
+            obs_overlay_show_badges: false,
+            obs_overlay_show_timestamps: true,
+            ..Default::default()
+        };
+
+        let url = build_overlay_url(8787, &settings);
+        assert_eq!(
+            url,
+            "http://127.0.0.1:8787/?theme=minimal&font=20&fade=15&badges=0&ts=1"
+        );
     }
 }

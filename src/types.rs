@@ -101,6 +101,7 @@ pub struct AppSettings {
     pub muted_users: Vec<String>,
     pub obs_overlay_enabled: bool,
     pub obs_overlay_port: u16,
+    pub animate_emotes: bool,
 }
 
 impl Default for AppSettings {
@@ -118,6 +119,7 @@ impl Default for AppSettings {
             muted_users: Vec::new(),
             obs_overlay_enabled: false,
             obs_overlay_port: 8787,
+            animate_emotes: true,
         }
     }
 }
@@ -126,6 +128,11 @@ impl Default for AppSettings {
 pub struct PersistedState {
     pub settings: AppSettings,
     pub saved_streams: Vec<String>,
+}
+
+pub struct EmoteFrame {
+    pub image: ColorImage,
+    pub delay_ms: u32,
 }
 
 pub enum AppEvent {
@@ -141,6 +148,6 @@ pub enum AppEvent {
     },
     EmoteImageLoaded {
         url: String,
-        image: Option<ColorImage>,
+        frames: Option<Vec<EmoteFrame>>,
     },
 }

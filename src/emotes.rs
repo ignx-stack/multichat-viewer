@@ -1,17 +1,21 @@
+use crate::types::{AppEvent, EmoteData, EmoteFrame, MessageToken, Platform};
 use egui::ColorImage;
-use image::Limits;
+use image::{AnimationDecoder, ImageFormat, Limits};
 use regex::Regex;
 use reqwest::redirect::Policy;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::io::Cursor;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{mpsc, RwLock};
 
-use crate::types::{AppEvent, EmoteData, MessageToken, Platform};
-
 const MAX_EMOTE_BYTES: usize = 2 * 1024 * 1024; // 2 MiB
 const MAX_EMOTE_DIMENSION: u32 = 512;
+const MAX_ANIM_FRAMES: usize = 48;
+const MAX_ANIM_TOTAL_BYTES: usize = 12 * 1024 * 1024; // 12 MiB decoded RGBA across frames
+const MIN_FRAME_DELAY_MS: u32 = 30;
+const MAX_FRAME_DELAY_MS: u32 = 2000;
 
 const ALLOWED_EMOTE_HOSTS: &[&str] = &[
     "cdn.7tv.app",
@@ -510,12 +514,15 @@ fn tokenize_kick_message(text: &str, emote_map: &HashMap<String, EmoteData>) -> 
 pub fn spawn_emote_download(url: String, tx: mpsc::UnboundedSender<AppEvent>, ctx: egui::Context) {
     tokio::spawn(async move {
         let result = fetch_and_decode_image(&url).await;
-        let _ = tx.send(AppEvent::EmoteImageLoaded { url, image: result });
+        let _ = tx.send(AppEvent::EmoteImageLoaded {
+            url,
+            frames: result,
+        });
         ctx.request_repaint();
     });
 }
 
-async fn fetch_and_decode_image(url: &str) -> Option<ColorImage> {
+async fn fetch_and_decode_image(url: &str) -> Option<Vec<EmoteFrame>> {
     if !is_allowed_emote_url(url) {
         return None;
     }
@@ -538,7 +545,70 @@ async fn fetch_and_decode_image(url: &str) -> Option<ColorImage> {
         bytes.extend_from_slice(&chunk);
     }
 
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
+    decode_emote_frames(&bytes)
+}
+
+fn clamp_delay_ms(numer_ms: u32, denom: u32) -> u32 {
+    let raw = numer_ms.checked_div(denom).unwrap_or(100);
+    if raw == 0 {
+        100
+    } else {
+        raw.clamp(MIN_FRAME_DELAY_MS, MAX_FRAME_DELAY_MS)
+    }
+}
+
+fn collect_animated_frames<'a, D: AnimationDecoder<'a>>(decoder: D) -> Option<Vec<EmoteFrame>> {
+    let mut frames = Vec::new();
+    let mut total_bytes: usize = 0;
+
+    for frame_res in decoder.into_frames().take(MAX_ANIM_FRAMES) {
+        let frame = frame_res.ok()?;
+        let (num, den) = frame.delay().numer_denom_ms();
+        let delay_ms = clamp_delay_ms(num, den);
+        let rgba = frame.into_buffer();
+        let (w, h) = rgba.dimensions();
+        if w == 0 || h == 0 || w > MAX_EMOTE_DIMENSION || h > MAX_EMOTE_DIMENSION {
+            return None;
+        }
+        let frame_bytes = (w as usize).saturating_mul(h as usize).saturating_mul(4);
+        if total_bytes.saturating_add(frame_bytes) > MAX_ANIM_TOTAL_BYTES {
+            break;
+        }
+        total_bytes += frame_bytes;
+        let pixels = rgba.into_raw();
+        frames.push(EmoteFrame {
+            image: ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &pixels),
+            delay_ms,
+        });
+    }
+
+    if frames.is_empty() {
+        None
+    } else {
+        Some(frames)
+    }
+}
+
+pub fn decode_emote_frames(bytes: &[u8]) -> Option<Vec<EmoteFrame>> {
+    let format = image::guess_format(bytes).ok();
+
+    if format == Some(ImageFormat::Gif) {
+        if let Ok(decoder) = image::codecs::gif::GifDecoder::new(Cursor::new(bytes)) {
+            if let Some(frames) = collect_animated_frames(decoder) {
+                return Some(frames);
+            }
+        }
+    } else if format == Some(ImageFormat::WebP) {
+        if let Ok(decoder) = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)) {
+            if decoder.has_animation() {
+                if let Some(frames) = collect_animated_frames(decoder) {
+                    return Some(frames);
+                }
+            }
+        }
+    }
+
+    let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
     let mut limits = Limits::default();
@@ -551,7 +621,10 @@ async fn fetch_and_decode_image(url: &str) -> Option<ColorImage> {
     let rgba = img.to_rgba8();
     let size = [rgba.width() as usize, rgba.height() as usize];
     let pixels = rgba.into_raw();
-    Some(ColorImage::from_rgba_unmultiplied(size, &pixels))
+    Some(vec![EmoteFrame {
+        image: ColorImage::from_rgba_unmultiplied(size, &pixels),
+        delay_ms: 100,
+    }])
 }
 
 #[cfg(test)]
@@ -613,5 +686,34 @@ mod tests {
             Some("25:0-18446744073709551615"),
         );
         assert_eq!(tokens.len(), 1);
+    }
+
+    #[test]
+    fn decodes_animated_gif_into_multiple_clamped_frames() {
+        use image::{Delay, Frame, Rgba, RgbaImage};
+
+        let mut buf = Vec::new();
+        {
+            let mut encoder = image::codecs::gif::GifEncoder::new(&mut buf);
+            let f1 = Frame::from_parts(
+                RgbaImage::from_pixel(4, 4, Rgba([255, 0, 0, 255])),
+                0,
+                0,
+                Delay::from_numer_denom_ms(10, 1),
+            );
+            let f2 = Frame::from_parts(
+                RgbaImage::from_pixel(4, 4, Rgba([0, 255, 0, 255])),
+                0,
+                0,
+                Delay::from_numer_denom_ms(120, 1),
+            );
+            encoder.encode_frames([f1, f2]).expect("encode gif");
+        }
+
+        let frames = decode_emote_frames(&buf).expect("decoded frames");
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].delay_ms, MIN_FRAME_DELAY_MS);
+        assert_eq!(frames[1].delay_ms, 120);
+        assert_eq!(frames[0].image.size, [4, 4]);
     }
 }

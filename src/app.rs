@@ -47,9 +47,34 @@ enum ActiveTab {
     Stats,
 }
 
+struct AnimatedEmote {
+    frames: Vec<(TextureHandle, u32)>,
+    total_duration_ms: u32,
+}
+
+impl AnimatedEmote {
+    fn is_animated(&self) -> bool {
+        self.frames.len() > 1 && self.total_duration_ms > 0
+    }
+
+    fn texture_at(&self, elapsed_ms: u64, animate: bool) -> &TextureHandle {
+        if !animate || !self.is_animated() {
+            return &self.frames[0].0;
+        }
+        let mut t = (elapsed_ms % self.total_duration_ms as u64) as u32;
+        for (tex, delay) in &self.frames {
+            if t < *delay {
+                return tex;
+            }
+            t -= *delay;
+        }
+        &self.frames[0].0
+    }
+}
+
 enum EmoteCacheEntry {
     Loading,
-    Loaded(TextureHandle),
+    Loaded(AnimatedEmote),
     Failed,
 }
 
@@ -493,7 +518,7 @@ impl MultiChatApp {
                         });
                     }
                 }
-                AppEvent::EmoteImageLoaded { url, image } => {
+                AppEvent::EmoteImageLoaded { url, frames } => {
                     if self.emote_cache.len() >= MAX_EMOTE_CACHE {
                         self.emote_cache
                             .retain(|_, v| !matches!(v, EmoteCacheEntry::Failed));
@@ -501,12 +526,26 @@ impl MultiChatApp {
                             self.emote_cache.clear();
                         }
                     }
-                    let entry = match image {
-                        Some(img) => {
-                            let tex = ctx.load_texture(url.clone(), img, TextureOptions::LINEAR);
-                            EmoteCacheEntry::Loaded(tex)
+                    let entry = match frames {
+                        Some(frame_list) if !frame_list.is_empty() => {
+                            let mut loaded = Vec::with_capacity(frame_list.len());
+                            let mut total_duration_ms: u32 = 0;
+                            for (i, frame) in frame_list.into_iter().enumerate() {
+                                let tex = ctx.load_texture(
+                                    format!("{url}#{i}"),
+                                    frame.image,
+                                    TextureOptions::LINEAR,
+                                );
+                                total_duration_ms =
+                                    total_duration_ms.saturating_add(frame.delay_ms);
+                                loaded.push((tex, frame.delay_ms));
+                            }
+                            EmoteCacheEntry::Loaded(AnimatedEmote {
+                                frames: loaded,
+                                total_duration_ms,
+                            })
                         }
-                        None => EmoteCacheEntry::Failed,
+                        _ => EmoteCacheEntry::Failed,
                     };
                     self.emote_cache.insert(url, entry);
                 }
@@ -1173,6 +1212,8 @@ impl eframe::App for MultiChatApp {
 
                 let font_size = self.settings.font_size;
                 let emote_size = (font_size * 1.55).max(18.0);
+                let elapsed_ms = self.session_start.elapsed().as_millis() as u64;
+                let mut has_visible_animated_emote = false;
                 let mut urls_to_fetch: Vec<String> = Vec::new();
                 let mut action_filter_author: Option<String> = None;
                 let mut action_mute_author: Option<String> = None;
@@ -1348,7 +1389,15 @@ impl eframe::App for MultiChatApp {
                                                     }
                                                     MessageToken::Emote(emote) => {
                                                         match self.emote_cache.get(&emote.url) {
-                                                            Some(EmoteCacheEntry::Loaded(tex)) => {
+                                                            Some(EmoteCacheEntry::Loaded(anim)) => {
+                                                                if anim.is_animated() {
+                                                                    has_visible_animated_emote =
+                                                                        true;
+                                                                }
+                                                                let tex = anim.texture_at(
+                                                                    elapsed_ms,
+                                                                    self.settings.animate_emotes,
+                                                                );
                                                                 let resp = ui.add(
                                                                     egui::Image::new(tex)
                                                                         .fit_to_exact_size(
@@ -1389,6 +1438,10 @@ impl eframe::App for MultiChatApp {
                                 });
                         }
                     });
+
+                if has_visible_animated_emote && self.settings.animate_emotes {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(40));
+                }
 
                 if let Some(author) = action_filter_author {
                     self.quick_input = author.clone();
@@ -1561,6 +1614,13 @@ impl eframe::App for MultiChatApp {
                             &mut self.settings.ignore_bot_commands,
                             tr.setting_ignore_bot_cmds,
                         )
+                        .changed()
+                    {
+                        changed = true;
+                    }
+
+                    if ui
+                        .checkbox(&mut self.settings.animate_emotes, tr.setting_animate_emotes)
                         .changed()
                     {
                         changed = true;

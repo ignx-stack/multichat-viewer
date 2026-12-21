@@ -2,6 +2,7 @@
 
 mod app;
 mod emotes;
+mod export;
 mod i18n;
 mod obs_overlay;
 mod services;

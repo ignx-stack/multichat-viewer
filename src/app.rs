@@ -8,6 +8,7 @@ use std::time::Instant;
 use tokio::sync::{mpsc, watch};
 
 use crate::emotes::{spawn_emote_download, EmoteStore};
+use crate::export::{export_messages, ExportFormat};
 use crate::i18n::strings;
 use crate::obs_overlay::ObsOverlayHandle;
 use crate::services::spawn_service;
@@ -68,6 +69,8 @@ pub struct MultiChatApp {
 
     active_tab: ActiveTab,
     platform_filter: Option<Platform>,
+    donations_only_filter: bool,
+    export_feedback: Option<(bool, String)>,
     quick_input: String,
     search_filter: String,
     show_add_modal: bool,
@@ -142,6 +145,8 @@ impl MultiChatApp {
                 ActiveTab::Chat
             },
             platform_filter: None,
+            donations_only_filter: false,
+            export_feedback: None,
             quick_input: String::new(),
             search_filter: String::new(),
             show_add_modal: false,
@@ -996,6 +1001,40 @@ impl eframe::App for MultiChatApp {
                         }
                     }
 
+                    let gold = Color32::from_rgb(0xFB, 0xBF, 0x24);
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(tr.filter_donations)
+                                    .color(if self.donations_only_filter {
+                                        Color32::BLACK
+                                    } else {
+                                        gold
+                                    })
+                                    .size(12.0)
+                                    .strong(),
+                            )
+                            .fill(if self.donations_only_filter {
+                                gold
+                            } else {
+                                BG_CARD
+                            })
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                if self.donations_only_filter {
+                                    gold
+                                } else {
+                                    BORDER_SUBTLE
+                                },
+                            ))
+                            .rounding(Rounding::same(10.0))
+                            .min_size(Vec2::new(78.0, 30.0)),
+                        )
+                        .clicked()
+                    {
+                        self.donations_only_filter = !self.donations_only_filter;
+                    }
+
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let scroll_label = if self.auto_scroll {
                             tr.scroll_auto.to_string()
@@ -1146,6 +1185,9 @@ impl eframe::App for MultiChatApp {
 
                         for msg in &self.messages {
                             if self.is_user_muted(&msg.author_name) {
+                                continue;
+                            }
+                            if self.donations_only_filter && !msg.is_donation {
                                 continue;
                             }
                             if let Some(pf) = self.platform_filter {
@@ -1633,17 +1675,82 @@ impl eframe::App for MultiChatApp {
 }
 
 impl MultiChatApp {
-    fn render_stats_view(&self, ui: &mut egui::Ui) {
+    fn render_stats_view(&mut self, ui: &mut egui::Ui) {
         let tr = strings(self.settings.language);
         egui::ScrollArea::vertical()
             .auto_shrink([false; 2])
             .show(ui, |ui| {
-                ui.label(
-                    RichText::new(tr.stats_title)
-                        .color(TEXT_PRIMARY)
-                        .size(20.0)
-                        .strong(),
-                );
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(tr.stats_title)
+                            .color(TEXT_PRIMARY)
+                            .size(20.0)
+                            .strong(),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let has_msgs = !self.messages.is_empty();
+                        if ui
+                            .add_enabled(
+                                has_msgs,
+                                egui::Button::new(
+                                    RichText::new(tr.btn_export_json)
+                                        .color(TEXT_PRIMARY)
+                                        .size(12.0),
+                                )
+                                .fill(BG_CARD)
+                                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                                .rounding(Rounding::same(8.0)),
+                            )
+                            .clicked()
+                        {
+                            match export_messages(&self.messages, ExportFormat::Json) {
+                                Ok(path) => {
+                                    self.export_feedback = Some((
+                                        true,
+                                        format!("{} {}", tr.export_saved_prefix, path.display()),
+                                    ));
+                                }
+                                Err(e) => {
+                                    self.export_feedback = Some((false, e));
+                                }
+                            }
+                        }
+                        if ui
+                            .add_enabled(
+                                has_msgs,
+                                egui::Button::new(
+                                    RichText::new(tr.btn_export_txt)
+                                        .color(TEXT_PRIMARY)
+                                        .size(12.0),
+                                )
+                                .fill(BG_CARD)
+                                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                                .rounding(Rounding::same(8.0)),
+                            )
+                            .clicked()
+                        {
+                            match export_messages(&self.messages, ExportFormat::Txt) {
+                                Ok(path) => {
+                                    self.export_feedback = Some((
+                                        true,
+                                        format!("{} {}", tr.export_saved_prefix, path.display()),
+                                    ));
+                                }
+                                Err(e) => {
+                                    self.export_feedback = Some((false, e));
+                                }
+                            }
+                        }
+                    });
+                });
+                if let Some((ok, ref msg)) = self.export_feedback {
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(msg)
+                            .color(if ok { LIVE_GREEN } else { LIVE_RED })
+                            .size(12.0),
+                    );
+                }
                 ui.add_space(12.0);
 
                 let elapsed_mins =

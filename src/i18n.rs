@@ -11,6 +11,7 @@ pub struct Strings {
     pub btn_clear: &'static str,
     pub btn_retry: &'static str,
     pub filter_all: &'static str,
+    pub filter_donations: &'static str,
     pub scroll_auto: &'static str,
     pub scroll_paused: &'static str,
     pub scroll_tooltip: &'static str,
@@ -52,6 +53,9 @@ pub struct Strings {
     pub stats_platform_dist: &'static str,
     pub stats_top_chatters: &'static str,
     pub stats_connected_streams: &'static str,
+    pub btn_export_txt: &'static str,
+    pub btn_export_json: &'static str,
+    pub export_saved_prefix: &'static str,
     pub tts_says: &'static str,
 }
 
@@ -66,6 +70,7 @@ static EN: Strings = Strings {
     btn_clear: "Clear",
     btn_retry: "Retry",
     filter_all: "All",
+    filter_donations: "Donations",
     scroll_auto: "Auto-scroll",
     scroll_paused: "Paused",
     scroll_tooltip: "Toggle auto-scroll (Ctrl+P)",
@@ -107,6 +112,9 @@ static EN: Strings = Strings {
     stats_platform_dist: "Platform distribution",
     stats_top_chatters: "Top 5 active chatters",
     stats_connected_streams: "Connected streams",
+    btn_export_txt: "Export .txt",
+    btn_export_json: "Export .json",
+    export_saved_prefix: "Exported to",
     tts_says: "says",
 };
 
@@ -121,6 +129,7 @@ static ES: Strings = Strings {
     btn_clear: "Limpiar",
     btn_retry: "Reintentar",
     filter_all: "Todos",
+    filter_donations: "Donaciones",
     scroll_auto: "Auto-scroll",
     scroll_paused: "Pausado",
     scroll_tooltip: "Alternar auto-scroll (Ctrl+P)",
@@ -162,6 +171,9 @@ static ES: Strings = Strings {
     stats_platform_dist: "Distribución por plataforma",
     stats_top_chatters: "Top 5 usuarios más activos",
     stats_connected_streams: "Streams conectados",
+    btn_export_txt: "Exportar .txt",
+    btn_export_json: "Exportar .json",
+    export_saved_prefix: "Guardado en",
     tts_says: "dice",
 };
 

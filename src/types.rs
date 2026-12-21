@@ -99,6 +99,8 @@ pub struct AppSettings {
     pub ignore_bot_commands: bool,
     pub show_timestamps: bool,
     pub muted_users: Vec<String>,
+    pub obs_overlay_enabled: bool,
+    pub obs_overlay_port: u16,
 }
 
 impl Default for AppSettings {
@@ -114,6 +116,8 @@ impl Default for AppSettings {
             ignore_bot_commands: false,
             show_timestamps: true,
             muted_users: Vec::new(),
+            obs_overlay_enabled: false,
+            obs_overlay_port: 8787,
         }
     }
 }

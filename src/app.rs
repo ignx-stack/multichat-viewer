@@ -9,6 +9,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::emotes::{spawn_emote_download, EmoteStore};
 use crate::i18n::strings;
+use crate::obs_overlay::ObsOverlayHandle;
 use crate::services::spawn_service;
 use crate::tts_worker::TtsWorker;
 use crate::types::{
@@ -62,6 +63,8 @@ pub struct MultiChatApp {
     emotes: EmoteStore,
     emote_cache: HashMap<String, EmoteCacheEntry>,
     tts: TtsWorker,
+    obs_overlay: Option<ObsOverlayHandle>,
+    obs_error: Option<String>,
 
     active_tab: ActiveTab,
     platform_filter: Option<Platform>,
@@ -131,6 +134,8 @@ impl MultiChatApp {
             emotes,
             emote_cache: HashMap::new(),
             tts,
+            obs_overlay: None,
+            obs_error: None,
             active_tab: if launch.start_stats {
                 ActiveTab::Stats
             } else {
@@ -391,6 +396,34 @@ impl MultiChatApp {
         });
     }
 
+    fn sync_obs_overlay(&mut self) {
+        if !self.settings.obs_overlay_enabled {
+            if let Some(handle) = self.obs_overlay.take() {
+                handle.stop();
+            }
+            self.obs_error = None;
+            return;
+        }
+        let port = self.settings.obs_overlay_port.max(1024);
+        if let Some(ref handle) = self.obs_overlay {
+            if handle.port() == port {
+                return;
+            }
+        }
+        if let Some(old) = self.obs_overlay.take() {
+            old.stop();
+        }
+        match ObsOverlayHandle::start(port) {
+            Ok(handle) => {
+                self.obs_overlay = Some(handle);
+                self.obs_error = None;
+            }
+            Err(e) => {
+                self.obs_error = Some(e);
+            }
+        }
+    }
+
     fn drain_events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
@@ -415,6 +448,9 @@ impl MultiChatApp {
                             };
                             self.tts.speak(text);
                         }
+                    }
+                    if let Some(ref overlay) = self.obs_overlay {
+                        overlay.broadcast(&msg);
                     }
                     self.total_messages_seen += 1;
                     if !self.auto_scroll {
@@ -569,6 +605,9 @@ impl eframe::App for MultiChatApp {
                 let urls = self.saved_streams.clone();
                 for url in urls {
                     let _ = self.connect_stream(&url, ctx);
+                }
+                if self.settings.obs_overlay_enabled {
+                    self.sync_obs_overlay();
                 }
             }
         }
@@ -1503,6 +1542,47 @@ impl eframe::App for MultiChatApp {
                         .changed()
                     {
                         changed = true;
+                    }
+
+                    ui.separator();
+                    let mut obs_changed = false;
+                    if ui
+                        .checkbox(
+                            &mut self.settings.obs_overlay_enabled,
+                            tr.setting_obs_overlay,
+                        )
+                        .changed()
+                    {
+                        changed = true;
+                        obs_changed = true;
+                    }
+                    ui.add_enabled_ui(self.settings.obs_overlay_enabled, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(tr.setting_obs_port);
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut self.settings.obs_overlay_port)
+                                        .range(1024..=65535),
+                                )
+                                .changed()
+                            {
+                                changed = true;
+                                obs_changed = true;
+                            }
+                            if let Some(ref handle) = self.obs_overlay {
+                                let url = handle.url();
+                                ui.label(RichText::new(&url).color(LIVE_GREEN).size(11.5));
+                                if ui.small_button(tr.btn_copy_url).clicked() {
+                                    ctx.copy_text(url);
+                                }
+                            }
+                        });
+                    });
+                    if obs_changed {
+                        self.sync_obs_overlay();
+                    }
+                    if let Some(ref err) = self.obs_error {
+                        ui.label(RichText::new(err).color(LIVE_RED).size(11.5));
                     }
 
                     if !self.settings.muted_users.is_empty() {

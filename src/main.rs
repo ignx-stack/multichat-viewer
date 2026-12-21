@@ -3,6 +3,7 @@
 mod app;
 mod emotes;
 mod i18n;
+mod obs_overlay;
 mod services;
 mod tts_worker;
 mod types;

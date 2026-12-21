@@ -27,7 +27,7 @@ Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los
 ## Características principales
 
 - **Feed unificado** con filtros por plataforma, filtro rápido de **Donaciones**, búsqueda en tiempo real por texto o usuario, resaltado de palabras clave, modo compacto y opción para ocultar comandos de bots (`!...`).
-- **OBS Browser Source Overlay Pro**: Activa el servidor local opcional (`http://127.0.0.1:8787/`) en Configuración con temas (`Neon`, `Minimal`, `Compact`), tamaño de fuente, auto-desaparición (`fade`), badges/hora y botón **Probar** para previsualizar alertas al instante en OBS Studio.
+- **OBS Browser Source Overlay Pro**: Activa el servidor local opcional (`http://127.0.0.1:8787/`) en Configuración con temas (`Neon`, `Minimal`, `Compact`), tamaño de fuente, auto-desaparición (`fade`), badges/hora y botón **Probar** para previsualizar alertas al instante en OBS Studio. Consulta la guía paso a paso en [obs-overlay/README.es.md](obs-overlay/README.es.md).
 - **Perfiles de canales (Presets)**: Guarda grupos de streams con nombre y cambia entre ellos con un solo clic desde la barra lateral.
 - **Emotes animados**: Decodificación de emotes GIF y WebP (7TV, BTTV, Twitch, Kick) con límites estrictos de frames/memoria y opción para pausarlos.
 - **Menú contextual en usuarios** (clic derecho sobre el nombre) para copiar mensaje, copiar usuario, filtrar por usuario o silenciarlo.

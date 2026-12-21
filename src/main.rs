@@ -4,6 +4,7 @@ mod app;
 mod emotes;
 mod export;
 mod i18n;
+#[path = "../obs-overlay/server.rs"]
 mod obs_overlay;
 mod services;
 mod tts_worker;

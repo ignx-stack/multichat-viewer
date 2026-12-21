@@ -1,3 +1,4 @@
+use chrono::Local;
 use serde::Serialize;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -6,10 +7,10 @@ use tokio::sync::{broadcast, watch};
 
 use crate::emotes::is_allowed_emote_url;
 use crate::types::{AppSettings, ChatMessage, MessageToken, Platform};
-use chrono::Local;
 
 const MAX_REQUEST_BYTES: usize = 4096;
 const BROADCAST_CAPACITY: usize = 128;
+const OVERLAY_HTML: &str = include_str!("index.html");
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -256,219 +257,10 @@ async fn handle_connection(
     }
 }
 
-const OVERLAY_HTML: &str = r##"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>MultiChat OBS Overlay</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    width: 100%;
-    height: 100%;
-    background: transparent;
-    overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #f5f3ff;
-  }
-  #feed {
-    position: absolute;
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .row {
-    background: rgba(21, 18, 38, 0.84);
-    border: 1px solid rgba(124, 58, 237, 0.35);
-    border-radius: 10px;
-    padding: 7px 11px;
-    line-height: 1.38;
-    font-size: var(--chat-font-size, 16px);
-    word-wrap: break-word;
-    animation: fadeIn 0.18s ease-out;
-    transition: opacity 0.4s ease;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-  }
-  body.theme-minimal .row {
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    padding: 2px 4px;
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.85);
-  }
-  body.theme-compact #feed { gap: 3px; }
-  body.theme-compact .row {
-    padding: 4px 8px;
-    border-radius: 6px;
-    line-height: 1.25;
-  }
-  .row.fading { opacity: 0; }
-  .row.donation {
-    background: rgba(202, 138, 4, 0.32);
-    border-color: rgba(251, 191, 36, 0.85);
-  }
-  body.theme-minimal .row.donation {
-    background: rgba(202, 138, 4, 0.25);
-    border-left: 3px solid #fbbf24;
-    padding-left: 8px;
-  }
-  .ts {
-    color: rgba(245, 243, 255, 0.65);
-    font-size: 0.78em;
-    margin-right: 6px;
-  }
-  .badge {
-    display: inline-block;
-    font-size: 11px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 5px;
-    margin-right: 6px;
-    vertical-align: middle;
-  }
-  .badge.twitch { background: #9146ff; color: #fff; }
-  .badge.youtube { background: #ff0000; color: #fff; }
-  .badge.kick { background: #53fc18; color: #000; }
-  .role {
-    font-size: 11px;
-    font-weight: 700;
-    margin-right: 5px;
-  }
-  .role.host { color: #fbbf24; }
-  .role.mod { color: #22c55e; }
-  .author { font-weight: 700; margin-right: 6px; }
-  .donation-note { color: #fbbf24; font-style: italic; margin-right: 6px; }
-  .emote {
-    height: 1.45em;
-    width: auto;
-    vertical-align: middle;
-    margin: 0 2px;
-  }
-  @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-</style>
-</head>
-<body>
-<div id="feed"></div>
-<script>
-  const params = new URLSearchParams(window.location.search);
-  const theme = params.get("theme") || "neon";
-  const fontPx = Math.min(32, Math.max(12, parseInt(params.get("font") || "16", 10) || 16));
-  const fadeSecs = Math.min(300, Math.max(0, parseInt(params.get("fade") || "0", 10) || 0));
-  const showBadges = params.get("badges") !== "0";
-  const showTs = params.get("ts") === "1";
-
-  document.documentElement.style.setProperty("--chat-font-size", fontPx + "px");
-  if (theme === "minimal" || theme === "compact") {
-    document.body.classList.add("theme-" + theme);
-  }
-
-  const feed = document.getElementById("feed");
-  const MAX_ROWS = 35;
-
-  function appendMessage(msg) {
-    const row = document.createElement("div");
-    row.className = msg.is_donation ? "row donation" : "row";
-
-    if (showBadges) {
-      const badge = document.createElement("span");
-      badge.className = "badge " + msg.platform;
-      badge.textContent = msg.platform_label;
-      row.appendChild(badge);
-    }
-
-    if (showTs && msg.timestamp) {
-      const ts = document.createElement("span");
-      ts.className = "ts";
-      ts.textContent = msg.timestamp;
-      row.appendChild(ts);
-    }
-
-    if (msg.is_owner) {
-      const role = document.createElement("span");
-      role.className = "role host";
-      role.textContent = "[HOST]";
-      row.appendChild(role);
-    } else if (msg.is_moderator) {
-      const role = document.createElement("span");
-      role.className = "role mod";
-      role.textContent = "[MOD]";
-      row.appendChild(role);
-    }
-
-    const author = document.createElement("span");
-    author.className = "author";
-    author.style.color = msg.author_color || "#60a5fa";
-    author.textContent = msg.author_name;
-    row.appendChild(author);
-
-    if (msg.donation_text) {
-      const note = document.createElement("span");
-      note.className = "donation-note";
-      note.textContent = "(" + msg.donation_text + ")";
-      row.appendChild(note);
-    }
-
-    if (Array.isArray(msg.tokens) && msg.tokens.length > 0) {
-      for (const tok of msg.tokens) {
-        if (tok.kind === "emote" && tok.url) {
-          const img = document.createElement("img");
-          img.className = "emote";
-          img.src = tok.url;
-          img.alt = tok.name || "";
-          row.appendChild(img);
-        } else if (tok.text) {
-          row.appendChild(document.createTextNode(tok.text + " "));
-        }
-      }
-    } else if (msg.raw_text) {
-      row.appendChild(document.createTextNode(msg.raw_text));
-    }
-
-    feed.appendChild(row);
-    while (feed.children.length > MAX_ROWS) {
-      feed.removeChild(feed.firstChild);
-    }
-    if (fadeSecs > 0) {
-      setTimeout(() => {
-        row.classList.add("fading");
-        setTimeout(() => {
-          if (row.parentNode === feed) feed.removeChild(row);
-        }, 450);
-      }, fadeSecs * 1000);
-    }
-  }
-
-  function connect() {
-    const es = new EventSource("/events");
-    es.onmessage = (ev) => {
-      try {
-        appendMessage(JSON.parse(ev.data));
-      } catch (_) {}
-    };
-    es.onerror = () => {
-      es.close();
-      setTimeout(connect, 2000);
-    };
-  }
-
-  connect();
-</script>
-</body>
-</html>
-"##;
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{EmoteData, Platform};
-    use chrono::Local;
+    use crate::types::{EmoteData, ObsOverlayTheme, Platform};
 
     #[test]
     fn parses_http_get_paths_and_rejects_other_methods() {
@@ -520,7 +312,7 @@ mod tests {
     #[test]
     fn builds_obs_overlay_url_with_clamped_query_params() {
         let settings = AppSettings {
-            obs_overlay_theme: crate::types::ObsOverlayTheme::Minimal,
+            obs_overlay_theme: ObsOverlayTheme::Minimal,
             obs_overlay_font_size: 20,
             obs_overlay_fade_secs: 15,
             obs_overlay_show_badges: false,
@@ -533,5 +325,10 @@ mod tests {
             url,
             "http://127.0.0.1:8787/?theme=minimal&font=20&fade=15&badges=0&ts=1"
         );
+    }
+
+    #[test]
+    fn embeds_non_empty_overlay_html() {
+        assert!(OVERLAY_HTML.contains("EventSource(\"/events\")"));
     }
 }

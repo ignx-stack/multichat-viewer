@@ -27,7 +27,7 @@ Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **
 ## Highlights
 
 - **Unified live feed** with per-platform filter pills, quick **Donations** filter, real-time text/author search, keyword highlighting, compact mode, and optional bot-command (`!...`) filtering.
-- **OBS Browser Source Overlay Pro**: Enable the local overlay server (`http://127.0.0.1:8787/`) in Settings with selectable themes (`Neon`, `Minimal`, `Compact`), custom font size, auto-fade timer, badge/timestamp toggles, and a one-click **Test** alert button.
+- **OBS Browser Source Overlay Pro**: Enable the local overlay server (`http://127.0.0.1:8787/`) in Settings with selectable themes (`Neon`, `Minimal`, `Compact`), custom font size, auto-fade timer, badge/timestamp toggles, and a one-click **Test** alert button. See the step-by-step setup guide in [obs-overlay/README.md](obs-overlay/README.md).
 - **Channel presets**: Save named groups of streams and switch entire multistream lineups in one click from the sidebar.
 - **Animated emotes**: Decodes animated GIF and WebP emotes (7TV, BTTV, Twitch, Kick) with strict frame/memory caps and a toggle in Settings.
 - **Right-click user actions** on any author to copy the message, copy the username, filter by author, or mute the user permanently.

@@ -105,14 +105,28 @@ impl ObsOverlayTheme {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiTheme {
+    #[default]
+    NeonViolet,
+    MidnightSlate,
+    CyberEmerald,
+    HighContrast,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     pub language: Language,
+    pub ui_theme: UiTheme,
+    pub compact_mode: bool,
     pub always_on_top: bool,
     pub opacity: f32,
     pub tts_enabled: bool,
     pub tts_donations_only: bool,
+    pub tts_rate: f32,
+    pub tts_volume: f32,
     pub font_size: f32,
     pub highlight_words: String,
     pub ignore_bot_commands: bool,
@@ -132,10 +146,14 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             language: Language::default(),
+            ui_theme: UiTheme::default(),
+            compact_mode: false,
             always_on_top: false,
             opacity: 1.0,
             tts_enabled: false,
             tts_donations_only: false,
+            tts_rate: 1.0,
+            tts_volume: 1.0,
             font_size: 14.0,
             highlight_words: String::new(),
             ignore_bot_commands: false,

@@ -15,7 +15,7 @@ use crate::services::spawn_service;
 use crate::tts_worker::TtsWorker;
 use crate::types::{
     AppEvent, AppSettings, ChatMessage, ConnectedStream, Language, MessageToken, ObsOverlayTheme,
-    PersistedState, Platform, ReplyTo, StreamStatus,
+    PersistedState, Platform, ReplyTo, StreamStatus, UiTheme,
 };
 use crate::utils::{parse_hex_color, parse_stream_url, platform_color};
 use crate::window_opacity::set_window_opacity;
@@ -23,14 +23,86 @@ use crate::window_opacity::set_window_opacity;
 const MAX_MESSAGES: usize = 1000;
 const MAX_EMOTE_CACHE: usize = 512;
 
-const BG_DARK: Color32 = Color32::from_rgb(0x0D, 0x0B, 0x18);
-const BG_SIDEBAR: Color32 = Color32::from_rgb(0x15, 0x12, 0x26);
-const BG_CARD: Color32 = Color32::from_rgb(0x1B, 0x17, 0x30);
-const BG_INPUT: Color32 = Color32::from_rgb(0x16, 0x13, 0x28);
-const BORDER_SUBTLE: Color32 = Color32::from_rgb(0x2D, 0x26, 0x4B);
-const ACCENT_VIOLET: Color32 = Color32::from_rgb(0x7C, 0x3A, 0xED);
-const TEXT_PRIMARY: Color32 = Color32::from_rgb(0xF5, 0xF3, 0xFF);
-const TEXT_MUTED: Color32 = Color32::from_rgb(0x9E, 0x97, 0xB8);
+#[derive(Clone, Copy)]
+struct ThemePalette {
+    bg_dark: Color32,
+    bg_sidebar: Color32,
+    bg_card: Color32,
+    bg_input: Color32,
+    bg_hover: Color32,
+    border_subtle: Color32,
+    accent: Color32,
+    text_primary: Color32,
+    text_muted: Color32,
+}
+
+fn palette_for(theme: UiTheme) -> ThemePalette {
+    match theme {
+        UiTheme::NeonViolet => ThemePalette {
+            bg_dark: Color32::from_rgb(0x0D, 0x0B, 0x18),
+            bg_sidebar: Color32::from_rgb(0x15, 0x12, 0x26),
+            bg_card: Color32::from_rgb(0x1B, 0x17, 0x30),
+            bg_input: Color32::from_rgb(0x16, 0x13, 0x28),
+            bg_hover: Color32::from_rgb(0x28, 0x22, 0x45),
+            border_subtle: Color32::from_rgb(0x2D, 0x26, 0x4B),
+            accent: Color32::from_rgb(0x7C, 0x3A, 0xED),
+            text_primary: Color32::from_rgb(0xF5, 0xF3, 0xFF),
+            text_muted: Color32::from_rgb(0x9E, 0x97, 0xB8),
+        },
+        UiTheme::MidnightSlate => ThemePalette {
+            bg_dark: Color32::from_rgb(0x0B, 0x11, 0x1E),
+            bg_sidebar: Color32::from_rgb(0x11, 0x18, 0x27),
+            bg_card: Color32::from_rgb(0x18, 0x22, 0x34),
+            bg_input: Color32::from_rgb(0x13, 0x1C, 0x2C),
+            bg_hover: Color32::from_rgb(0x22, 0x30, 0x48),
+            border_subtle: Color32::from_rgb(0x28, 0x35, 0x4E),
+            accent: Color32::from_rgb(0x25, 0x63, 0xEB),
+            text_primary: Color32::from_rgb(0xF1, 0xF5, 0xF9),
+            text_muted: Color32::from_rgb(0x94, 0xA3, 0xB8),
+        },
+        UiTheme::CyberEmerald => ThemePalette {
+            bg_dark: Color32::from_rgb(0x07, 0x14, 0x12),
+            bg_sidebar: Color32::from_rgb(0x0C, 0x1E, 0x1B),
+            bg_card: Color32::from_rgb(0x11, 0x29, 0x25),
+            bg_input: Color32::from_rgb(0x0D, 0x21, 0x1E),
+            bg_hover: Color32::from_rgb(0x19, 0x3A, 0x34),
+            border_subtle: Color32::from_rgb(0x1F, 0x45, 0x3E),
+            accent: Color32::from_rgb(0x10, 0xB9, 0x81),
+            text_primary: Color32::from_rgb(0xEC, 0xFD, 0xF5),
+            text_muted: Color32::from_rgb(0x8E, 0xB8, 0xAC),
+        },
+        UiTheme::HighContrast => ThemePalette {
+            bg_dark: Color32::from_rgb(0x00, 0x00, 0x00),
+            bg_sidebar: Color32::from_rgb(0x0A, 0x0A, 0x0A),
+            bg_card: Color32::from_rgb(0x14, 0x14, 0x14),
+            bg_input: Color32::from_rgb(0x0E, 0x0E, 0x0E),
+            bg_hover: Color32::from_rgb(0x24, 0x24, 0x24),
+            border_subtle: Color32::from_rgb(0x52, 0x52, 0x5B),
+            accent: Color32::from_rgb(0xF5, 0x9E, 0x0B),
+            text_primary: Color32::WHITE,
+            text_muted: Color32::from_rgb(0xD4, 0xD4, 0xD8),
+        },
+    }
+}
+
+fn apply_visuals(ctx: &egui::Context, p: ThemePalette) {
+    let mut visuals = egui::Visuals::dark();
+    visuals.window_fill = p.bg_sidebar;
+    visuals.panel_fill = p.bg_dark;
+    visuals.extreme_bg_color = p.bg_input;
+    visuals.widgets.noninteractive.bg_fill = p.bg_card;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border_subtle);
+    visuals.widgets.inactive.bg_fill = p.bg_card;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border_subtle);
+    visuals.widgets.inactive.rounding = Rounding::same(8.0);
+    visuals.widgets.hovered.bg_fill = p.bg_hover;
+    visuals.widgets.hovered.rounding = Rounding::same(8.0);
+    visuals.widgets.active.bg_fill = p.accent;
+    visuals.widgets.active.rounding = Rounding::same(8.0);
+    visuals.selection.bg_fill = p.accent;
+    ctx.set_visuals(visuals);
+}
+
 const LIVE_GREEN: Color32 = Color32::from_rgb(0x22, 0xC5, 0x5E);
 const LIVE_RED: Color32 = Color32::from_rgb(0xEF, 0x44, 0x44);
 
@@ -125,6 +197,8 @@ impl MultiChatApp {
         }
         let emotes = EmoteStore::new();
         let tts = TtsWorker::spawn();
+        tts.set_rate(persisted.settings.tts_rate);
+        tts.set_volume(persisted.settings.tts_volume);
 
         if !launch.demo_mode {
             let emotes_clone = emotes.clone();
@@ -133,21 +207,7 @@ impl MultiChatApp {
             });
         }
 
-        let mut visuals = egui::Visuals::dark();
-        visuals.window_fill = BG_SIDEBAR;
-        visuals.panel_fill = BG_DARK;
-        visuals.extreme_bg_color = BG_INPUT;
-        visuals.widgets.noninteractive.bg_fill = BG_CARD;
-        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, BORDER_SUBTLE);
-        visuals.widgets.inactive.bg_fill = BG_CARD;
-        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, BORDER_SUBTLE);
-        visuals.widgets.inactive.rounding = Rounding::same(8.0);
-        visuals.widgets.hovered.bg_fill = Color32::from_rgb(0x28, 0x22, 0x45);
-        visuals.widgets.hovered.rounding = Rounding::same(8.0);
-        visuals.widgets.active.bg_fill = ACCENT_VIOLET;
-        visuals.widgets.active.rounding = Rounding::same(8.0);
-        visuals.selection.bg_fill = ACCENT_VIOLET;
-        cc.egui_ctx.set_visuals(visuals);
+        apply_visuals(&cc.egui_ctx, palette_for(persisted.settings.ui_theme));
 
         let app_icon_tex = load_app_icon_texture(&cc.egui_ctx);
 
@@ -664,6 +724,7 @@ impl eframe::App for MultiChatApp {
         self.drain_events(ctx);
         self.handle_shortcuts(ctx);
         let tr = strings(self.settings.language);
+        let p = palette_for(self.settings.ui_theme);
 
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
 
@@ -672,9 +733,9 @@ impl eframe::App for MultiChatApp {
             .resizable(false)
             .frame(
                 egui::Frame::none()
-                    .fill(BG_SIDEBAR)
+                    .fill(p.bg_sidebar)
                     .inner_margin(egui::Margin::symmetric(14.0, 18.0))
-                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE)),
+                    .stroke(Stroke::new(1.0_f32, p.border_subtle)),
             )
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
@@ -688,7 +749,7 @@ impl eframe::App for MultiChatApp {
                     ui.add_space(10.0);
                     ui.label(
                         RichText::new("MultiChat")
-                            .color(TEXT_PRIMARY)
+                            .color(p.text_primary)
                             .size(20.0)
                             .strong(),
                     );
@@ -700,15 +761,15 @@ impl eframe::App for MultiChatApp {
                 let chat_btn = egui::Button::new(
                     RichText::new(tr.nav_chat)
                         .color(if chat_active {
-                            TEXT_PRIMARY
+                            p.text_primary
                         } else {
-                            TEXT_MUTED
+                            p.text_muted
                         })
                         .size(13.5)
                         .strong(),
                 )
                 .fill(if chat_active {
-                    ACCENT_VIOLET
+                    p.accent
                 } else {
                     Color32::TRANSPARENT
                 })
@@ -726,14 +787,14 @@ impl eframe::App for MultiChatApp {
                 let stats_btn = egui::Button::new(
                     RichText::new(tr.nav_stats)
                         .color(if stats_active {
-                            TEXT_PRIMARY
+                            p.text_primary
                         } else {
-                            TEXT_MUTED
+                            p.text_muted
                         })
                         .size(13.5),
                 )
                 .fill(if stats_active {
-                    ACCENT_VIOLET
+                    p.accent
                 } else {
                     Color32::TRANSPARENT
                 })
@@ -747,12 +808,15 @@ impl eframe::App for MultiChatApp {
 
                 ui.add_space(6.0);
 
-                let cfg_btn =
-                    egui::Button::new(RichText::new(tr.nav_settings).color(TEXT_MUTED).size(13.5))
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(Stroke::NONE)
-                        .rounding(Rounding::same(12.0))
-                        .min_size(Vec2::new(ui.available_width(), 38.0));
+                let cfg_btn = egui::Button::new(
+                    RichText::new(tr.nav_settings)
+                        .color(p.text_muted)
+                        .size(13.5),
+                )
+                .fill(Color32::TRANSPARENT)
+                .stroke(Stroke::NONE)
+                .rounding(Rounding::same(12.0))
+                .min_size(Vec2::new(ui.available_width(), 38.0));
 
                 if ui.add(cfg_btn).clicked() {
                     self.show_settings_modal = true;
@@ -766,7 +830,7 @@ impl eframe::App for MultiChatApp {
                     let dot_color = if any_connected {
                         LIVE_GREEN
                     } else {
-                        TEXT_MUTED
+                        p.text_muted
                     };
                     let status_text = if any_connected {
                         tr.status_live
@@ -775,9 +839,9 @@ impl eframe::App for MultiChatApp {
                     };
 
                     egui::Frame::none()
-                        .fill(BG_CARD)
+                        .fill(p.bg_card)
                         .rounding(Rounding::same(12.0))
-                        .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                        .stroke(Stroke::new(1.0_f32, p.border_subtle))
                         .inner_margin(egui::Margin::symmetric(12.0, 10.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
@@ -785,14 +849,14 @@ impl eframe::App for MultiChatApp {
                                 draw_status_dot(ui, dot_color, 9.0);
                                 ui.label(
                                     RichText::new(status_text)
-                                        .color(TEXT_PRIMARY)
+                                        .color(p.text_primary)
                                         .size(13.5)
                                         .strong(),
                                 );
                             });
                             ui.label(
                                 RichText::new(self.format_elapsed())
-                                    .color(TEXT_MUTED)
+                                    .color(p.text_muted)
                                     .size(12.5),
                             );
                         });
@@ -802,9 +866,9 @@ impl eframe::App for MultiChatApp {
         egui::TopBottomPanel::top("neon_header")
             .frame(
                 egui::Frame::none()
-                    .fill(BG_DARK)
+                    .fill(p.bg_dark)
                     .inner_margin(egui::Margin::symmetric(16.0, 12.0))
-                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE)),
+                    .stroke(Stroke::new(1.0_f32, p.border_subtle)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -813,14 +877,14 @@ impl eframe::App for MultiChatApp {
                             draw_status_dot(ui, LIVE_RED, 10.0);
                             ui.label(
                                 RichText::new(tr.header_title)
-                                    .color(TEXT_PRIMARY)
+                                    .color(p.text_primary)
                                     .size(18.0)
                                     .strong(),
                             );
                         });
                         ui.label(
                             RichText::new("Twitch + YouTube + Kick")
-                                .color(TEXT_MUTED)
+                                .color(p.text_muted)
                                 .size(12.0),
                         );
                     });
@@ -830,11 +894,11 @@ impl eframe::App for MultiChatApp {
                             .add(
                                 egui::Button::new(
                                     RichText::new(tr.btn_add)
-                                        .color(TEXT_PRIMARY)
+                                        .color(p.text_primary)
                                         .size(12.5)
                                         .strong(),
                                 )
-                                .fill(ACCENT_VIOLET)
+                                .fill(p.accent)
                                 .rounding(Rounding::same(10.0)),
                             )
                             .clicked()
@@ -846,10 +910,10 @@ impl eframe::App for MultiChatApp {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new(tr.btn_clear).color(TEXT_MUTED).size(12.5),
+                                    RichText::new(tr.btn_clear).color(p.text_muted).size(12.5),
                                 )
-                                .fill(BG_CARD)
-                                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                                .fill(p.bg_card)
+                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
                                 .rounding(Rounding::same(10.0)),
                             )
                             .clicked()
@@ -863,9 +927,9 @@ impl eframe::App for MultiChatApp {
                             let count = self.platform_msg_count(platform);
                             let p_col = platform_color(platform);
                             egui::Frame::none()
-                                .fill(BG_CARD)
+                                .fill(p.bg_card)
                                 .rounding(Rounding::same(8.0))
-                                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
                                 .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {
@@ -888,7 +952,7 @@ impl eframe::App for MultiChatApp {
                                             });
                                         ui.label(
                                             RichText::new(format!("{count}"))
-                                                .color(TEXT_PRIMARY)
+                                                .color(p.text_primary)
                                                 .size(11.5)
                                                 .strong(),
                                         );
@@ -909,11 +973,11 @@ impl eframe::App for MultiChatApp {
                                 StreamStatus::Connected => LIVE_GREEN,
                                 StreamStatus::Connecting => Color32::from_rgb(0xEA, 0xB3, 0x08),
                                 StreamStatus::Error(_) => LIVE_RED,
-                                StreamStatus::Disconnected => TEXT_MUTED,
+                                StreamStatus::Disconnected => p.text_muted,
                             };
 
                             egui::Frame::none()
-                                .fill(BG_CARD)
+                                .fill(p.bg_card)
                                 .rounding(Rounding::same(10.0))
                                 .stroke(Stroke::new(1.0_f32, p_color))
                                 .inner_margin(egui::Margin::symmetric(8.0, 3.0))
@@ -931,7 +995,7 @@ impl eframe::App for MultiChatApp {
                                         }
                                         ui.label(
                                             RichText::new(&stream.channel_name)
-                                                .color(TEXT_PRIMARY)
+                                                .color(p.text_primary)
                                                 .size(11.5),
                                         );
                                         if matches!(
@@ -948,7 +1012,7 @@ impl eframe::App for MultiChatApp {
                                             to_reconnect = Some(stream.id.clone());
                                         }
                                         if ui
-                                            .small_button(RichText::new("×").color(TEXT_MUTED))
+                                            .small_button(RichText::new("×").color(p.text_muted))
                                             .clicked()
                                         {
                                             to_disconnect = Some(stream.id.clone());
@@ -969,9 +1033,9 @@ impl eframe::App for MultiChatApp {
         egui::TopBottomPanel::bottom("neon_bottom_bar")
             .frame(
                 egui::Frame::none()
-                    .fill(BG_DARK)
+                    .fill(p.bg_dark)
                     .inner_margin(egui::Margin::symmetric(16.0, 10.0))
-                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE)),
+                    .stroke(Stroke::new(1.0_f32, p.border_subtle)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -981,20 +1045,20 @@ impl eframe::App for MultiChatApp {
                             egui::Button::new(
                                 RichText::new(tr.filter_all)
                                     .color(if all_selected {
-                                        TEXT_PRIMARY
+                                        p.text_primary
                                     } else {
-                                        TEXT_MUTED
+                                        p.text_muted
                                     })
                                     .size(12.5)
                                     .strong(),
                             )
-                            .fill(if all_selected { ACCENT_VIOLET } else { BG_CARD })
+                            .fill(if all_selected { p.accent } else { p.bg_card })
                             .stroke(Stroke::new(
                                 1.0_f32,
                                 if all_selected {
-                                    ACCENT_VIOLET
+                                    p.accent
                                 } else {
-                                    BORDER_SUBTLE
+                                    p.border_subtle
                                 },
                             ))
                             .rounding(Rounding::same(10.0))
@@ -1026,10 +1090,10 @@ impl eframe::App for MultiChatApp {
                                         .size(12.0)
                                         .strong(),
                                 )
-                                .fill(if selected { p_col } else { BG_CARD })
+                                .fill(if selected { p_col } else { p.bg_card })
                                 .stroke(Stroke::new(
                                     1.0_f32,
-                                    if selected { p_col } else { BORDER_SUBTLE },
+                                    if selected { p_col } else { p.border_subtle },
                                 ))
                                 .rounding(Rounding::same(10.0))
                                 .min_size(Vec2::new(44.0, 30.0)),
@@ -1056,14 +1120,14 @@ impl eframe::App for MultiChatApp {
                             .fill(if self.donations_only_filter {
                                 gold
                             } else {
-                                BG_CARD
+                                p.bg_card
                             })
                             .stroke(Stroke::new(
                                 1.0_f32,
                                 if self.donations_only_filter {
                                     gold
                                 } else {
-                                    BORDER_SUBTLE
+                                    p.border_subtle
                                 },
                             ))
                             .rounding(Rounding::same(10.0))
@@ -1091,12 +1155,12 @@ impl eframe::App for MultiChatApp {
                                         } else if self.unread_while_paused > 0 {
                                             Color32::from_rgb(0xFB, 0xBF, 0x24)
                                         } else {
-                                            TEXT_MUTED
+                                            p.text_muted
                                         })
                                         .size(11.5),
                                 )
-                                .fill(BG_CARD)
-                                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                                .fill(p.bg_card)
+                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
                                 .rounding(Rounding::same(8.0)),
                             )
                             .on_hover_text(tr.scroll_tooltip)
@@ -1129,7 +1193,7 @@ impl eframe::App for MultiChatApp {
                             egui::Button::new(
                                 RichText::new(">").color(Color32::WHITE).size(15.0).strong(),
                             )
-                            .fill(ACCENT_VIOLET)
+                            .fill(p.accent)
                             .rounding(Rounding::same(10.0))
                             .min_size(Vec2::new(42.0, 34.0)),
                         )
@@ -1157,7 +1221,7 @@ impl eframe::App for MultiChatApp {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
-                    .fill(BG_DARK)
+                    .fill(p.bg_dark)
                     .inner_margin(egui::Margin::symmetric(14.0, 10.0)),
             )
             .show(ctx, |ui| {
@@ -1179,14 +1243,14 @@ impl eframe::App for MultiChatApp {
                         }
                         ui.label(
                             RichText::new(tr.empty_title)
-                                .color(TEXT_PRIMARY)
+                                .color(p.text_primary)
                                 .size(24.0)
                                 .strong(),
                         );
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(tr.empty_subtitle)
-                                .color(TEXT_MUTED)
+                                .color(p.text_muted)
                                 .size(14.0),
                         );
                         ui.add_space(18.0);
@@ -1198,7 +1262,7 @@ impl eframe::App for MultiChatApp {
                                         .size(14.0)
                                         .strong(),
                                 )
-                                .fill(ACCENT_VIOLET)
+                                .fill(p.accent)
                                 .rounding(Rounding::same(12.0))
                                 .min_size(Vec2::new(220.0, 40.0)),
                             )
@@ -1222,7 +1286,8 @@ impl eframe::App for MultiChatApp {
                     .auto_shrink([false; 2])
                     .stick_to_bottom(self.auto_scroll)
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 6.0;
+                        let compact = self.settings.compact_mode;
+                        ui.spacing_mut().item_spacing.y = if compact { 3.0 } else { 6.0 };
 
                         for msg in &self.messages {
                             if self.is_user_muted(&msg.author_name) {
@@ -1250,23 +1315,32 @@ impl eframe::App for MultiChatApp {
                             let row_fill = if msg.is_donation {
                                 Color32::from_rgba_unmultiplied(0xCA, 0x8A, 0x04, 48)
                             } else if highlighted {
-                                Color32::from_rgba_unmultiplied(0x7C, 0x3A, 0xED, 52)
+                                Color32::from_rgba_unmultiplied(
+                                    p.accent.r(),
+                                    p.accent.g(),
+                                    p.accent.b(),
+                                    52,
+                                )
                             } else {
-                                BG_CARD
+                                p.bg_card
                             };
                             let row_stroke = if msg.is_donation {
                                 Stroke::new(1.0_f32, Color32::from_rgb(0xCA, 0x8A, 0x04))
                             } else if highlighted {
-                                Stroke::new(1.0_f32, ACCENT_VIOLET)
+                                Stroke::new(1.0_f32, p.accent)
                             } else {
-                                Stroke::new(1.0_f32, BORDER_SUBTLE)
+                                Stroke::new(1.0_f32, p.border_subtle)
                             };
 
                             egui::Frame::none()
                                 .fill(row_fill)
-                                .rounding(Rounding::same(10.0))
+                                .rounding(Rounding::same(if compact { 6.0 } else { 10.0 }))
                                 .stroke(row_stroke)
-                                .inner_margin(egui::Margin::symmetric(10.0, 7.0))
+                                .inner_margin(if compact {
+                                    egui::Margin::symmetric(8.0, 3.5)
+                                } else {
+                                    egui::Margin::symmetric(10.0, 7.0)
+                                })
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width());
 
@@ -1276,7 +1350,7 @@ impl eframe::App for MultiChatApp {
                                                 "↪ @{}: {}",
                                                 reply.user, reply.text
                                             ))
-                                            .color(TEXT_MUTED)
+                                            .color(p.text_muted)
                                             .size((font_size - 2.5).max(10.0)),
                                         );
                                     }
@@ -1307,7 +1381,7 @@ impl eframe::App for MultiChatApp {
                                                 RichText::new(
                                                     msg.timestamp.format("%H:%M").to_string(),
                                                 )
-                                                .color(TEXT_MUTED)
+                                                .color(p.text_muted)
                                                 .size((font_size - 2.5).max(10.0)),
                                             );
                                         }
@@ -1374,7 +1448,7 @@ impl eframe::App for MultiChatApp {
                                         if msg.tokens.is_empty() && !msg.raw_text.is_empty() {
                                             ui.label(
                                                 RichText::new(&msg.raw_text)
-                                                    .color(TEXT_PRIMARY)
+                                                    .color(p.text_primary)
                                                     .size(font_size),
                                             );
                                         } else {
@@ -1383,7 +1457,7 @@ impl eframe::App for MultiChatApp {
                                                     MessageToken::Text(t) => {
                                                         ui.label(
                                                             RichText::new(t)
-                                                                .color(TEXT_PRIMARY)
+                                                                .color(p.text_primary)
                                                                 .size(font_size),
                                                         );
                                                     }
@@ -1409,14 +1483,14 @@ impl eframe::App for MultiChatApp {
                                                             Some(EmoteCacheEntry::Loading) => {
                                                                 ui.label(
                                                                     RichText::new(&emote.name)
-                                                                        .color(TEXT_MUTED)
+                                                                        .color(p.text_muted)
                                                                         .size(font_size),
                                                                 );
                                                             }
                                                             Some(EmoteCacheEntry::Failed) => {
                                                                 ui.label(
                                                                     RichText::new(&emote.name)
-                                                                        .color(TEXT_PRIMARY)
+                                                                        .color(p.text_primary)
                                                                         .size(font_size),
                                                                 );
                                                             }
@@ -1425,7 +1499,7 @@ impl eframe::App for MultiChatApp {
                                                                     .push(emote.url.clone());
                                                                 ui.label(
                                                                     RichText::new(&emote.name)
-                                                                        .color(TEXT_MUTED)
+                                                                        .color(p.text_muted)
                                                                         .size(font_size),
                                                                 );
                                                             }
@@ -1493,7 +1567,7 @@ impl eframe::App for MultiChatApp {
                                 egui::Button::new(
                                     RichText::new(tr.btn_connect).color(Color32::WHITE).strong(),
                                 )
-                                .fill(ACCENT_VIOLET),
+                                .fill(p.accent),
                             )
                             .clicked();
                         if connect_clicked || enter_pressed {
@@ -1529,268 +1603,363 @@ impl eframe::App for MultiChatApp {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.set_min_width(360.0);
-
-                    ui.horizontal(|ui| {
-                        ui.label(tr.setting_language);
-                        if ui
-                            .selectable_value(&mut self.settings.language, Language::En, "English")
-                            .changed()
-                        {
-                            changed = true;
-                        }
-                        if ui
-                            .selectable_value(&mut self.settings.language, Language::Es, "Español")
-                            .changed()
-                        {
-                            changed = true;
-                        }
-                    });
-
-                    ui.separator();
-
-                    if ui
-                        .checkbox(&mut self.settings.always_on_top, tr.setting_always_on_top)
-                        .changed()
-                    {
-                        let level = if self.settings.always_on_top {
-                            egui::WindowLevel::AlwaysOnTop
-                        } else {
-                            egui::WindowLevel::Normal
-                        };
-                        ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
-                        changed = true;
-                    }
-
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label(tr.setting_opacity);
-                        if ui
-                            .add(
-                                egui::Slider::new(&mut self.settings.opacity, 0.2..=1.0)
-                                    .step_by(0.05),
-                            )
-                            .changed()
-                        {
-                            self.pending_opacity_apply = true;
-                            changed = true;
-                        }
-                    });
-
-                    ui.separator();
-
-                    if ui
-                        .checkbox(&mut self.settings.tts_enabled, tr.setting_tts_enable)
-                        .changed()
-                    {
-                        changed = true;
-                    }
-                    ui.add_enabled_ui(self.settings.tts_enabled, |ui| {
-                        if ui
-                            .checkbox(
-                                &mut self.settings.tts_donations_only,
-                                tr.setting_tts_donations_only,
-                            )
-                            .changed()
-                        {
-                            changed = true;
-                        }
-                    });
-
-                    ui.separator();
-
-                    if ui
-                        .checkbox(
-                            &mut self.settings.show_timestamps,
-                            tr.setting_show_timestamps,
-                        )
-                        .changed()
-                    {
-                        changed = true;
-                    }
-
-                    if ui
-                        .checkbox(
-                            &mut self.settings.ignore_bot_commands,
-                            tr.setting_ignore_bot_cmds,
-                        )
-                        .changed()
-                    {
-                        changed = true;
-                    }
-
-                    if ui
-                        .checkbox(&mut self.settings.animate_emotes, tr.setting_animate_emotes)
-                        .changed()
-                    {
-                        changed = true;
-                    }
-
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.label(tr.setting_font_size);
-                        if ui
-                            .add(egui::Slider::new(&mut self.settings.font_size, 11.0..=24.0))
-                            .changed()
-                        {
-                            changed = true;
-                        }
-                    });
-
-                    ui.add_space(6.0);
-                    ui.label(tr.setting_highlight_words);
-                    if ui
-                        .text_edit_singleline(&mut self.settings.highlight_words)
-                        .changed()
-                    {
-                        changed = true;
-                    }
-
-                    ui.separator();
-                    let mut obs_changed = false;
-                    if ui
-                        .checkbox(
-                            &mut self.settings.obs_overlay_enabled,
-                            tr.setting_obs_overlay,
-                        )
-                        .changed()
-                    {
-                        changed = true;
-                        obs_changed = true;
-                    }
-                    ui.add_enabled_ui(self.settings.obs_overlay_enabled, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(tr.setting_obs_port);
-                            if ui
-                                .add(
-                                    egui::DragValue::new(&mut self.settings.obs_overlay_port)
-                                        .range(1024..=65535),
-                                )
-                                .changed()
-                            {
-                                changed = true;
-                                obs_changed = true;
-                            }
-                            if let Some(ref handle) = self.obs_overlay {
-                                let url = handle.url_with_settings(&self.settings);
-                                if ui.small_button(tr.btn_copy_url).clicked() {
-                                    ctx.copy_text(url);
-                                }
-                                if ui.small_button(tr.btn_obs_test).clicked() {
-                                    handle.send_test_message();
-                                }
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(tr.setting_obs_theme);
-                            for (theme, label) in [
-                                (ObsOverlayTheme::Neon, "Neon"),
-                                (ObsOverlayTheme::Minimal, "Minimal"),
-                                (ObsOverlayTheme::Compact, "Compact"),
-                            ] {
+                    ui.set_min_width(380.0);
+                    egui::ScrollArea::vertical()
+                        .max_height(520.0)
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(tr.setting_language);
                                 if ui
                                     .selectable_value(
-                                        &mut self.settings.obs_overlay_theme,
-                                        theme,
-                                        label,
+                                        &mut self.settings.language,
+                                        Language::En,
+                                        "English",
                                     )
                                     .changed()
                                 {
                                     changed = true;
                                 }
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(tr.setting_font_size);
+                                if ui
+                                    .selectable_value(
+                                        &mut self.settings.language,
+                                        Language::Es,
+                                        "Español",
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            });
+
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(tr.setting_theme);
+                                for (theme, label) in [
+                                    (UiTheme::NeonViolet, "Neon"),
+                                    (UiTheme::MidnightSlate, "Slate"),
+                                    (UiTheme::CyberEmerald, "Emerald"),
+                                    (UiTheme::HighContrast, "Contrast"),
+                                ] {
+                                    if ui
+                                        .selectable_value(&mut self.settings.ui_theme, theme, label)
+                                        .changed()
+                                    {
+                                        apply_visuals(ctx, palette_for(self.settings.ui_theme));
+                                        changed = true;
+                                    }
+                                }
+                            });
+
                             if ui
-                                .add(
-                                    egui::DragValue::new(&mut self.settings.obs_overlay_font_size)
-                                        .range(12..=32)
-                                        .suffix("px"),
-                                )
+                                .checkbox(&mut self.settings.compact_mode, tr.setting_compact_mode)
                                 .changed()
                             {
                                 changed = true;
                             }
-                            ui.label(tr.setting_obs_fade);
-                            if ui
-                                .add(
-                                    egui::DragValue::new(&mut self.settings.obs_overlay_fade_secs)
-                                        .range(0..=300)
-                                        .suffix("s"),
-                                )
-                                .changed()
-                            {
-                                changed = true;
-                            }
-                        });
-                        ui.horizontal(|ui| {
+
+                            ui.separator();
+
                             if ui
                                 .checkbox(
-                                    &mut self.settings.obs_overlay_show_badges,
-                                    tr.setting_obs_badges,
+                                    &mut self.settings.always_on_top,
+                                    tr.setting_always_on_top,
                                 )
                                 .changed()
                             {
+                                let level = if self.settings.always_on_top {
+                                    egui::WindowLevel::AlwaysOnTop
+                                } else {
+                                    egui::WindowLevel::Normal
+                                };
+                                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
                                 changed = true;
                             }
+
+                            ui.add_space(4.0);
+                            ui.horizontal(|ui| {
+                                ui.label(tr.setting_opacity);
+                                if ui
+                                    .add(
+                                        egui::Slider::new(&mut self.settings.opacity, 0.2..=1.0)
+                                            .step_by(0.05),
+                                    )
+                                    .changed()
+                                {
+                                    self.pending_opacity_apply = true;
+                                    changed = true;
+                                }
+                            });
+
+                            ui.separator();
+
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .checkbox(&mut self.settings.tts_enabled, tr.setting_tts_enable)
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                                if self.settings.tts_enabled
+                                    && ui.small_button(tr.btn_tts_stop).clicked()
+                                {
+                                    self.tts.stop();
+                                }
+                            });
+                            ui.add_enabled_ui(self.settings.tts_enabled, |ui| {
+                                if ui
+                                    .checkbox(
+                                        &mut self.settings.tts_donations_only,
+                                        tr.setting_tts_donations_only,
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                                ui.horizontal(|ui| {
+                                    ui.label(tr.setting_tts_rate);
+                                    if ui
+                                        .add(
+                                            egui::Slider::new(
+                                                &mut self.settings.tts_rate,
+                                                0.5..=2.0,
+                                            )
+                                            .step_by(0.1)
+                                            .suffix("x"),
+                                        )
+                                        .changed()
+                                    {
+                                        self.tts.set_rate(self.settings.tts_rate);
+                                        changed = true;
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.label(tr.setting_tts_volume);
+                                    if ui
+                                        .add(
+                                            egui::Slider::new(
+                                                &mut self.settings.tts_volume,
+                                                0.0..=1.0,
+                                            )
+                                            .step_by(0.05),
+                                        )
+                                        .changed()
+                                    {
+                                        self.tts.set_volume(self.settings.tts_volume);
+                                        changed = true;
+                                    }
+                                });
+                            });
+
+                            ui.separator();
+
                             if ui
                                 .checkbox(
-                                    &mut self.settings.obs_overlay_show_timestamps,
+                                    &mut self.settings.show_timestamps,
                                     tr.setting_show_timestamps,
                                 )
                                 .changed()
                             {
                                 changed = true;
                             }
-                        });
-                        if let Some(ref handle) = self.obs_overlay {
-                            let url = handle.url_with_settings(&self.settings);
-                            ui.label(RichText::new(url).color(LIVE_GREEN).size(10.5));
-                        }
-                    });
-                    if obs_changed {
-                        self.sync_obs_overlay();
-                    }
-                    if let Some(ref err) = self.obs_error {
-                        ui.label(RichText::new(err).color(LIVE_RED).size(11.5));
-                    }
 
-                    if !self.settings.muted_users.is_empty() {
-                        ui.separator();
-                        ui.label(format!(
-                            "{} ({}):",
-                            tr.setting_muted_users,
-                            self.settings.muted_users.len()
-                        ));
-                        let mut to_unmute: Option<String> = None;
-                        ui.horizontal_wrapped(|ui| {
-                            for muted in &self.settings.muted_users {
-                                egui::Frame::none()
-                                    .fill(BG_CARD)
-                                    .rounding(Rounding::same(8.0))
-                                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
-                                    .inner_margin(egui::Margin::symmetric(6.0, 2.0))
-                                    .show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.label(
-                                                RichText::new(muted).color(TEXT_PRIMARY).size(11.5),
-                                            );
-                                            if ui
-                                                .small_button(RichText::new("×").color(TEXT_MUTED))
-                                                .clicked()
-                                            {
-                                                to_unmute = Some(muted.clone());
-                                            }
-                                        });
-                                    });
+                            if ui
+                                .checkbox(
+                                    &mut self.settings.ignore_bot_commands,
+                                    tr.setting_ignore_bot_cmds,
+                                )
+                                .changed()
+                            {
+                                changed = true;
+                            }
+
+                            if ui
+                                .checkbox(
+                                    &mut self.settings.animate_emotes,
+                                    tr.setting_animate_emotes,
+                                )
+                                .changed()
+                            {
+                                changed = true;
+                            }
+
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.label(tr.setting_font_size);
+                                if ui
+                                    .add(egui::Slider::new(
+                                        &mut self.settings.font_size,
+                                        11.0..=24.0,
+                                    ))
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            });
+
+                            ui.add_space(6.0);
+                            ui.label(tr.setting_highlight_words);
+                            if ui
+                                .text_edit_singleline(&mut self.settings.highlight_words)
+                                .changed()
+                            {
+                                changed = true;
+                            }
+
+                            ui.separator();
+                            let mut obs_changed = false;
+                            if ui
+                                .checkbox(
+                                    &mut self.settings.obs_overlay_enabled,
+                                    tr.setting_obs_overlay,
+                                )
+                                .changed()
+                            {
+                                changed = true;
+                                obs_changed = true;
+                            }
+                            ui.add_enabled_ui(self.settings.obs_overlay_enabled, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(tr.setting_obs_port);
+                                    if ui
+                                        .add(
+                                            egui::DragValue::new(
+                                                &mut self.settings.obs_overlay_port,
+                                            )
+                                            .range(1024..=65535),
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
+                                        obs_changed = true;
+                                    }
+                                    if let Some(ref handle) = self.obs_overlay {
+                                        let url = handle.url_with_settings(&self.settings);
+                                        if ui.small_button(tr.btn_copy_url).clicked() {
+                                            ctx.copy_text(url);
+                                        }
+                                        if ui.small_button(tr.btn_obs_test).clicked() {
+                                            handle.send_test_message();
+                                        }
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.label(tr.setting_obs_theme);
+                                    for (theme, label) in [
+                                        (ObsOverlayTheme::Neon, "Neon"),
+                                        (ObsOverlayTheme::Minimal, "Minimal"),
+                                        (ObsOverlayTheme::Compact, "Compact"),
+                                    ] {
+                                        if ui
+                                            .selectable_value(
+                                                &mut self.settings.obs_overlay_theme,
+                                                theme,
+                                                label,
+                                            )
+                                            .changed()
+                                        {
+                                            changed = true;
+                                        }
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.label(tr.setting_font_size);
+                                    if ui
+                                        .add(
+                                            egui::DragValue::new(
+                                                &mut self.settings.obs_overlay_font_size,
+                                            )
+                                            .range(12..=32)
+                                            .suffix("px"),
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
+                                    }
+                                    ui.label(tr.setting_obs_fade);
+                                    if ui
+                                        .add(
+                                            egui::DragValue::new(
+                                                &mut self.settings.obs_overlay_fade_secs,
+                                            )
+                                            .range(0..=300)
+                                            .suffix("s"),
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
+                                    }
+                                });
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .checkbox(
+                                            &mut self.settings.obs_overlay_show_badges,
+                                            tr.setting_obs_badges,
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
+                                    }
+                                    if ui
+                                        .checkbox(
+                                            &mut self.settings.obs_overlay_show_timestamps,
+                                            tr.setting_show_timestamps,
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
+                                    }
+                                });
+                                if let Some(ref handle) = self.obs_overlay {
+                                    let url = handle.url_with_settings(&self.settings);
+                                    ui.label(RichText::new(url).color(LIVE_GREEN).size(10.5));
+                                }
+                            });
+                            if obs_changed {
+                                self.sync_obs_overlay();
+                            }
+                            if let Some(ref err) = self.obs_error {
+                                ui.label(RichText::new(err).color(LIVE_RED).size(11.5));
+                            }
+
+                            if !self.settings.muted_users.is_empty() {
+                                ui.separator();
+                                ui.label(format!(
+                                    "{} ({}):",
+                                    tr.setting_muted_users,
+                                    self.settings.muted_users.len()
+                                ));
+                                let mut to_unmute: Option<String> = None;
+                                ui.horizontal_wrapped(|ui| {
+                                    for muted in &self.settings.muted_users {
+                                        egui::Frame::none()
+                                            .fill(p.bg_card)
+                                            .rounding(Rounding::same(8.0))
+                                            .stroke(Stroke::new(1.0_f32, p.border_subtle))
+                                            .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                                            .show(ui, |ui| {
+                                                ui.horizontal(|ui| {
+                                                    ui.label(
+                                                        RichText::new(muted)
+                                                            .color(p.text_primary)
+                                                            .size(11.5),
+                                                    );
+                                                    if ui
+                                                        .small_button(
+                                                            RichText::new("×").color(p.text_muted),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        to_unmute = Some(muted.clone());
+                                                    }
+                                                });
+                                            });
+                                    }
+                                });
+                                if let Some(u) = to_unmute {
+                                    self.settings.muted_users.retain(|m| m != &u);
+                                    changed = true;
+                                }
                             }
                         });
-                        if let Some(u) = to_unmute {
-                            self.settings.muted_users.retain(|m| m != &u);
-                            changed = true;
-                        }
-                    }
                 });
 
             if changed {
@@ -1806,13 +1975,14 @@ impl eframe::App for MultiChatApp {
 impl MultiChatApp {
     fn render_stats_view(&mut self, ui: &mut egui::Ui) {
         let tr = strings(self.settings.language);
+        let p = palette_for(self.settings.ui_theme);
         egui::ScrollArea::vertical()
             .auto_shrink([false; 2])
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(tr.stats_title)
-                            .color(TEXT_PRIMARY)
+                            .color(p.text_primary)
                             .size(20.0)
                             .strong(),
                     );
@@ -1823,11 +1993,11 @@ impl MultiChatApp {
                                 has_msgs,
                                 egui::Button::new(
                                     RichText::new(tr.btn_export_json)
-                                        .color(TEXT_PRIMARY)
+                                        .color(p.text_primary)
                                         .size(12.0),
                                 )
-                                .fill(BG_CARD)
-                                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                                .fill(p.bg_card)
+                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
                                 .rounding(Rounding::same(8.0)),
                             )
                             .clicked()
@@ -1849,11 +2019,11 @@ impl MultiChatApp {
                                 has_msgs,
                                 egui::Button::new(
                                     RichText::new(tr.btn_export_txt)
-                                        .color(TEXT_PRIMARY)
+                                        .color(p.text_primary)
                                         .size(12.0),
                                 )
-                                .fill(BG_CARD)
-                                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                                .fill(p.bg_card)
+                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
                                 .rounding(Rounding::same(8.0)),
                             )
                             .clicked()
@@ -1907,7 +2077,7 @@ impl MultiChatApp {
                         (
                             tr.stats_total_msgs,
                             format!("{}", self.total_messages_seen),
-                            ACCENT_VIOLET,
+                            p.accent,
                         ),
                         (
                             tr.stats_msgs_per_min,
@@ -1927,16 +2097,19 @@ impl MultiChatApp {
                     ];
                     for (title, val, col) in kpis {
                         egui::Frame::none()
-                            .fill(BG_CARD)
+                            .fill(p.bg_card)
                             .rounding(Rounding::same(12.0))
                             .stroke(Stroke::new(1.0_f32, col))
                             .inner_margin(egui::Margin::same(14.0))
                             .show(ui, |ui| {
                                 ui.set_min_width(148.0);
                                 ui.vertical(|ui| {
-                                    ui.label(RichText::new(title).color(TEXT_MUTED).size(12.0));
+                                    ui.label(RichText::new(title).color(p.text_muted).size(12.0));
                                     ui.label(
-                                        RichText::new(val).color(TEXT_PRIMARY).size(24.0).strong(),
+                                        RichText::new(val)
+                                            .color(p.text_primary)
+                                            .size(24.0)
+                                            .strong(),
                                     );
                                 });
                             });
@@ -1951,15 +2124,15 @@ impl MultiChatApp {
                 let buffered_total = (tw_count + yt_count + kick_count).max(1) as f32;
 
                 egui::Frame::none()
-                    .fill(BG_CARD)
+                    .fill(p.bg_card)
                     .rounding(Rounding::same(12.0))
-                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                    .stroke(Stroke::new(1.0_f32, p.border_subtle))
                     .inner_margin(egui::Margin::same(14.0))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.label(
                             RichText::new(tr.stats_platform_dist)
-                                .color(TEXT_PRIMARY)
+                                .color(p.text_primary)
                                 .size(14.5)
                                 .strong(),
                         );
@@ -1971,7 +2144,7 @@ impl MultiChatApp {
                             egui::Sense::hover(),
                         );
                         let painter = ui.painter();
-                        painter.rect_filled(rect, Rounding::same(6.0), BG_INPUT);
+                        painter.rect_filled(rect, Rounding::same(6.0), p.bg_input);
 
                         if tw_count + yt_count + kick_count > 0 {
                             let mut cursor_x = rect.min.x;
@@ -2012,7 +2185,7 @@ impl MultiChatApp {
                                 draw_status_dot(ui, platform_color(platform), 8.0);
                                 ui.label(
                                     RichText::new(format!("{name}: {count} ({pct:.0}%)"))
-                                        .color(TEXT_PRIMARY)
+                                        .color(p.text_primary)
                                         .size(12.5),
                                 );
                                 ui.add_space(10.0);
@@ -2032,23 +2205,23 @@ impl MultiChatApp {
                 if !top_chatters.is_empty() {
                     ui.label(
                         RichText::new(tr.stats_top_chatters)
-                            .color(TEXT_PRIMARY)
+                            .color(p.text_primary)
                             .size(15.5)
                             .strong(),
                     );
                     ui.add_space(8.0);
                     for (idx, (platform, name, count)) in top_chatters.iter().enumerate() {
                         egui::Frame::none()
-                            .fill(BG_CARD)
+                            .fill(p.bg_card)
                             .rounding(Rounding::same(10.0))
-                            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                            .stroke(Stroke::new(1.0_f32, p.border_subtle))
                             .inner_margin(egui::Margin::symmetric(12.0, 7.0))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.horizontal(|ui| {
                                     ui.label(
                                         RichText::new(format!("#{}", idx + 1))
-                                            .color(TEXT_MUTED)
+                                            .color(p.text_muted)
                                             .strong(),
                                     );
                                     ui.label(
@@ -2056,13 +2229,13 @@ impl MultiChatApp {
                                             .color(platform_color(*platform))
                                             .strong(),
                                     );
-                                    ui.label(RichText::new(name).color(TEXT_PRIMARY).strong());
+                                    ui.label(RichText::new(name).color(p.text_primary).strong());
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             ui.label(
                                                 RichText::new(format!("{count} msgs"))
-                                                    .color(TEXT_MUTED)
+                                                    .color(p.text_muted)
                                                     .size(12.0),
                                             );
                                         },
@@ -2079,16 +2252,16 @@ impl MultiChatApp {
                         tr.stats_connected_streams,
                         self.streams.len()
                     ))
-                    .color(TEXT_PRIMARY)
+                    .color(p.text_primary)
                     .size(15.5)
                     .strong(),
                 );
                 ui.add_space(8.0);
                 for s in &self.streams {
                     egui::Frame::none()
-                        .fill(BG_CARD)
+                        .fill(p.bg_card)
                         .rounding(Rounding::same(10.0))
-                        .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                        .stroke(Stroke::new(1.0_f32, p.border_subtle))
                         .inner_margin(egui::Margin::symmetric(12.0, 8.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
@@ -2099,8 +2272,8 @@ impl MultiChatApp {
                                         .color(p_col)
                                         .strong(),
                                 );
-                                ui.label(RichText::new(&s.channel_name).color(TEXT_PRIMARY));
-                                ui.label(RichText::new(&s.url).color(TEXT_MUTED).size(11.5));
+                                ui.label(RichText::new(&s.channel_name).color(p.text_primary));
+                                ui.label(RichText::new(&s.url).color(p.text_muted).size(11.5));
                             });
                         });
                 }

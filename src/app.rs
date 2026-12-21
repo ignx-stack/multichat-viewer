@@ -15,7 +15,7 @@ use crate::services::spawn_service;
 use crate::tts_worker::TtsWorker;
 use crate::types::{
     AppEvent, AppSettings, ChatMessage, ConnectedStream, Language, MessageToken, ObsOverlayTheme,
-    PersistedState, Platform, ReplyTo, StreamStatus, UiTheme,
+    PersistedState, Platform, ReplyTo, StreamPreset, StreamStatus, UiTheme,
 };
 use crate::utils::{parse_hex_color, parse_stream_url, platform_color};
 use crate::window_opacity::set_window_opacity;
@@ -155,6 +155,8 @@ pub struct MultiChatApp {
     streams: Vec<ConnectedStream>,
     cancels: HashMap<String, watch::Sender<bool>>,
     saved_streams: Vec<String>,
+    presets: Vec<StreamPreset>,
+    preset_name_input: String,
     settings: AppSettings,
     rx: mpsc::UnboundedReceiver<AppEvent>,
     tx: mpsc::UnboundedSender<AppEvent>,
@@ -216,6 +218,8 @@ impl MultiChatApp {
             streams: Vec::new(),
             cancels: HashMap::new(),
             saved_streams: persisted.saved_streams,
+            presets: persisted.presets,
+            preset_name_input: String::new(),
             settings: persisted.settings,
             rx,
             tx,
@@ -483,7 +487,50 @@ impl MultiChatApp {
         save_state(&PersistedState {
             settings: self.settings.clone(),
             saved_streams: self.saved_streams.clone(),
+            presets: self.presets.clone(),
         });
+    }
+
+    fn save_current_preset(&mut self, name: &str) {
+        let trimmed = name.trim();
+        if trimmed.is_empty() || self.streams.is_empty() {
+            return;
+        }
+        let urls: Vec<String> = self.streams.iter().map(|s| s.url.clone()).collect();
+        if let Some(existing) = self
+            .presets
+            .iter_mut()
+            .find(|pr| pr.name.eq_ignore_ascii_case(trimmed))
+        {
+            existing.name = trimmed.to_string();
+            existing.urls = urls;
+        } else {
+            self.presets.push(StreamPreset {
+                name: trimmed.to_string(),
+                urls,
+            });
+        }
+        self.persist_config();
+    }
+
+    fn apply_preset(&mut self, urls: &[String], ctx: &egui::Context) {
+        let ids: Vec<String> = self.streams.iter().map(|s| s.id.clone()).collect();
+        for id in ids {
+            if let Some(cancel) = self.cancels.remove(&id) {
+                let _ = cancel.send(true);
+            }
+        }
+        self.streams.clear();
+        self.saved_streams.clear();
+        for url in urls {
+            let _ = self.connect_stream(url, ctx);
+        }
+        self.persist_config();
+    }
+
+    fn delete_preset(&mut self, name: &str) {
+        self.presets.retain(|pr| pr.name != name);
+        self.persist_config();
     }
 
     fn sync_obs_overlay(&mut self) {
@@ -820,6 +867,35 @@ impl eframe::App for MultiChatApp {
 
                 if ui.add(cfg_btn).clicked() {
                     self.show_settings_modal = true;
+                }
+
+                if !self.presets.is_empty() {
+                    ui.add_space(16.0);
+                    ui.label(
+                        RichText::new(tr.presets_title)
+                            .color(p.text_muted)
+                            .size(11.0)
+                            .strong(),
+                    );
+                    ui.add_space(4.0);
+                    let mut preset_to_apply: Option<Vec<String>> = None;
+                    for preset in &self.presets {
+                        let btn = egui::Button::new(
+                            RichText::new(format!("{} ({})", preset.name, preset.urls.len()))
+                                .color(p.text_primary)
+                                .size(12.0),
+                        )
+                        .fill(p.bg_card)
+                        .stroke(Stroke::new(1.0_f32, p.border_subtle))
+                        .rounding(Rounding::same(8.0))
+                        .min_size(Vec2::new(ui.available_width(), 28.0));
+                        if ui.add(btn).clicked() {
+                            preset_to_apply = Some(preset.urls.clone());
+                        }
+                    }
+                    if let Some(urls) = preset_to_apply {
+                        self.apply_preset(&urls, ctx);
+                    }
                 }
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
@@ -1588,6 +1664,72 @@ impl eframe::App for MultiChatApp {
                             self.add_error = None;
                         }
                     });
+
+                    ui.separator();
+                    ui.label(
+                        RichText::new(tr.presets_title)
+                            .color(p.text_primary)
+                            .size(13.0)
+                            .strong(),
+                    );
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.preset_name_input)
+                                .hint_text(tr.preset_name_hint)
+                                .desired_width(210.0),
+                        );
+                        let can_save =
+                            !self.streams.is_empty() && !self.preset_name_input.trim().is_empty();
+                        if ui
+                            .add_enabled(can_save, egui::Button::new(tr.btn_save_preset))
+                            .clicked()
+                        {
+                            let name = self.preset_name_input.clone();
+                            self.save_current_preset(&name);
+                            self.preset_name_input.clear();
+                        }
+                    });
+
+                    if !self.presets.is_empty() {
+                        ui.add_space(6.0);
+                        let mut to_load: Option<Vec<String>> = None;
+                        let mut to_delete: Option<String> = None;
+                        for preset in &self.presets {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{} ({})",
+                                        preset.name,
+                                        preset.urls.len()
+                                    ))
+                                    .color(p.text_primary)
+                                    .size(12.0),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .small_button(RichText::new("×").color(p.text_muted))
+                                            .clicked()
+                                        {
+                                            to_delete = Some(preset.name.clone());
+                                        }
+                                        if ui.small_button(tr.btn_load_preset).clicked() {
+                                            to_load = Some(preset.urls.clone());
+                                        }
+                                    },
+                                );
+                            });
+                        }
+                        if let Some(urls) = to_load {
+                            self.apply_preset(&urls, ctx);
+                            self.show_add_modal = false;
+                        }
+                        if let Some(name) = to_delete {
+                            self.delete_preset(&name);
+                        }
+                    }
                 });
             if !open {
                 self.show_add_modal = false;

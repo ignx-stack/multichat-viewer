@@ -171,10 +171,18 @@ impl Default for AppSettings {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StreamPreset {
+    pub name: String,
+    pub urls: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PersistedState {
     pub settings: AppSettings,
     pub saved_streams: Vec<String>,
+    pub presets: Vec<StreamPreset>,
 }
 
 pub struct EmoteFrame {
@@ -197,4 +205,20 @@ pub enum AppEvent {
         url: String,
         frames: Option<Vec<EmoteFrame>>,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persisted_state_is_backwards_compatible_with_legacy_config() {
+        let legacy_json = r#"{"settings":{"always_on_top":true,"opacity":0.8},"saved_streams":["https://twitch.tv/ibai"]}"#;
+        let state: PersistedState = serde_json::from_str(legacy_json).expect("legacy config");
+        assert!(state.settings.always_on_top);
+        assert_eq!(state.saved_streams.len(), 1);
+        assert!(state.presets.is_empty());
+        assert!(state.settings.animate_emotes);
+        assert_eq!(state.settings.obs_overlay_port, 8787);
+    }
 }

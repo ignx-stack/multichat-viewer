@@ -2,6 +2,12 @@
 
 All notable changes to **MultiChat Viewer** are documented in this file.
 
+## [0.3.1] - 2026-12-22
+
+### Changed
+- Extracted the local OBS Browser Source overlay into a dedicated `obs-overlay/` directory (`server.rs`, `index.html`, and bilingual English/Spanish OBS Studio setup guides).
+- Streamlined GitHub Actions CI and Release matrices to Windows (`x64`) and Linux (`x86_64`) for reliable, fast automated releases.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added

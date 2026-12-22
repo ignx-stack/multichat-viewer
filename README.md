@@ -59,7 +59,7 @@ Grab the binary for your OS along with `SHA256SUMS.txt` from [Releases](https://
 
 - **Windows (x64):** `MultiChat-Viewer-windows-x64.exe`
 - **Linux (x86_64):** `MultiChat-Viewer-linux-x64`
-- **macOS (Apple Silicon):** `MultiChat-Viewer-macos-arm64`
+- **macOS:** Build from source with `cargo build --release` (see below).
 
 To verify the checksum on Windows (PowerShell):
 

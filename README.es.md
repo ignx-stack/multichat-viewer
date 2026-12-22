@@ -59,7 +59,7 @@ Descarga el binario para tu sistema operativo junto a `SHA256SUMS.txt` desde [Re
 
 - **Windows (x64):** `MultiChat-Viewer-windows-x64.exe`
 - **Linux (x86_64):** `MultiChat-Viewer-linux-x64`
-- **macOS (Apple Silicon):** `MultiChat-Viewer-macos-arm64`
+- **macOS:** Compila desde el código fuente con `cargo build --release` (ver abajo).
 
 Para verificar el archivo en Windows (PowerShell):
 

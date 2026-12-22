@@ -28,9 +28,6 @@ jobs:
           - os: ubuntu-latest
             bin_path: target/release/multichat-viewer-rust
             artifact_name: MultiChat-Viewer-linux-x64
-          - os: macos-latest
-            bin_path: target/release/multichat-viewer-rust
-            artifact_name: MultiChat-Viewer-macos-arm64
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -97,7 +94,7 @@ jobs:
       - name: Generate SHA256SUMS.txt
         working-directory: dist
         run: |
-          chmod +x MultiChat-Viewer-linux-x64 MultiChat-Viewer-macos-arm64 || true
+          chmod +x MultiChat-Viewer-linux-x64 || true
           sha256sum MultiChat-Viewer-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
@@ -110,5 +107,4 @@ jobs:
           files: |
             dist/MultiChat-Viewer-windows-x64.exe
             dist/MultiChat-Viewer-linux-x64
-            dist/MultiChat-Viewer-macos-arm64
             dist/SHA256SUMS.txt

@@ -6,14 +6,14 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 use uuid::Uuid;
 
 use crate::emotes::{tokenize_message, EmoteStore};
-use crate::services::{next_backoff, sleep_or_cancel, INITIAL_RECONNECT_DELAY};
+use crate::services::{next_backoff, send_chat_message, sleep_or_cancel, INITIAL_RECONNECT_DELAY};
 use crate::types::{AppEvent, ChatMessage, EmoteData, Platform, ReplyTo, StreamStatus};
 use crate::utils::ensure_readable_color;
 
 pub async fn run(
     channel: String,
     stream_id: String,
-    tx: mpsc::UnboundedSender<AppEvent>,
+    tx: mpsc::Sender<AppEvent>,
     mut cancel_rx: watch::Receiver<bool>,
     ctx: egui::Context,
     emotes: EmoteStore,
@@ -21,9 +21,10 @@ pub async fn run(
     let url = "wss://irc-ws.chat.twitch.tv:443";
     let channel_key = format!("twitch:{channel}");
     let mut backoff = INITIAL_RECONNECT_DELAY;
+    let mut loaded_room_id: Option<String> = None;
 
     while !*cancel_rx.borrow() {
-        let _ = tx.send(AppEvent::Status {
+        let _ = tx.try_send(AppEvent::Status {
             stream_id: stream_id.clone(),
             status: StreamStatus::Connecting,
         });
@@ -32,7 +33,7 @@ pub async fn run(
         let ws_stream = match connect_async(url).await {
             Ok((s, _)) => s,
             Err(e) => {
-                let _ = tx.send(AppEvent::Status {
+                let _ = tx.try_send(AppEvent::Status {
                     stream_id: stream_id.clone(),
                     status: StreamStatus::Error(format!(
                         "WebSocket error (reintentando en {}s): {e}",
@@ -61,7 +62,7 @@ pub async fn run(
         let mut init_failed = false;
         for cmd in init_cmds {
             if let Err(e) = write.send(Message::Text(cmd)).await {
-                let _ = tx.send(AppEvent::Status {
+                let _ = tx.try_send(AppEvent::Status {
                     stream_id: stream_id.clone(),
                     status: StreamStatus::Error(format!(
                         "Send error (reintentando en {}s): {e}",
@@ -82,7 +83,7 @@ pub async fn run(
         }
 
         backoff = INITIAL_RECONNECT_DELAY;
-        let _ = tx.send(AppEvent::Status {
+        let _ = tx.try_send(AppEvent::Status {
             stream_id: stream_id.clone(),
             status: StreamStatus::Connected,
         });
@@ -104,24 +105,36 @@ pub async fn run(
                             for line in text.split("\r\n") {
                                 let line = line.trim();
                                 if line.is_empty() { continue; }
-                                if line.starts_with("PING") {
-                                    let pong = line.replacen("PING", "PONG", 1);
-                                    let _ = write.send(Message::Text(format!("{pong}\r\n"))).await;
+                                if let Some(rest) = line.strip_prefix("PING") {
+                                    let safe_rest: String = rest
+                                        .chars()
+                                        .filter(|&c| c != '\r' && c != '\n')
+                                        .collect();
+                                    let _ = write.send(Message::Text(format!("PONG{safe_rest}\r\n"))).await;
                                     continue;
                                 }
-                                if line.contains(" ROOMSTATE ") {
+                                let Some(parsed) = split_irc_line(line) else {
+                                    continue;
+                                };
+                                if parsed.command == "ROOMSTATE" {
                                     if let Some(room_id) = extract_room_id(line) {
-                                        let _ = tx.send(AppEvent::Metadata {
-                                            stream_id: stream_id.clone(),
-                                            channel_name: None,
-                                            twitch_user_id: Some(room_id),
-                                        });
+                                        if loaded_room_id.as_deref() != Some(room_id.as_str()) {
+                                            loaded_room_id = Some(room_id.clone());
+                                            let _ = tx.try_send(AppEvent::Metadata {
+                                                stream_id: stream_id.clone(),
+                                                channel_name: None,
+                                                twitch_user_id: Some(room_id),
+                                            });
+                                        }
                                     }
+                                    continue;
+                                }
+                                if parsed.command != "PRIVMSG" && parsed.command != "USERNOTICE" {
                                     continue;
                                 }
                                 let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
                                 if let Some(chat_msg) = parse_irc_line(line, &emote_map) {
-                                    let _ = tx.send(AppEvent::Message(chat_msg));
+                                    send_chat_message(&tx, chat_msg);
                                     ctx.request_repaint();
                                 }
                             }
@@ -148,7 +161,7 @@ pub async fn run(
         }
 
         if let Some(reason) = disconnect_reason {
-            let _ = tx.send(AppEvent::Status {
+            let _ = tx.try_send(AppEvent::Status {
                 stream_id: stream_id.clone(),
                 status: StreamStatus::Error(format!(
                     "{reason} (reintentando en {}s)",
@@ -164,17 +177,50 @@ pub async fn run(
         backoff = next_backoff(backoff);
     }
 
-    let _ = tx.send(AppEvent::Status {
+    let _ = tx.try_send(AppEvent::Status {
         stream_id,
         status: StreamStatus::Disconnected,
     });
     ctx.request_repaint();
 }
 
+struct IrcLineParts<'a> {
+    tags_raw: Option<&'a str>,
+    prefix: Option<&'a str>,
+    command: &'a str,
+    rest: &'a str,
+}
+
+fn split_irc_line(line: &str) -> Option<IrcLineParts<'_>> {
+    let (tags_raw, rest) = if let Some(stripped) = line.strip_prefix('@') {
+        let (t, r) = stripped.split_once(' ')?;
+        (Some(t), r)
+    } else {
+        (None, line)
+    };
+
+    let (prefix, rest) = if let Some(stripped) = rest.strip_prefix(':') {
+        let (p, r) = stripped.split_once(' ')?;
+        (Some(p), r)
+    } else {
+        (None, rest)
+    };
+
+    let (command, rest) = rest.split_once(' ').unwrap_or((rest, ""));
+    Some(IrcLineParts {
+        tags_raw,
+        prefix,
+        command,
+        rest,
+    })
+}
+
 fn extract_room_id(line: &str) -> Option<String> {
-    let stripped = line.strip_prefix('@')?;
-    let (tags_str, _) = stripped.split_once(' ')?;
-    let tags = parse_tags(tags_str);
+    let parsed = split_irc_line(line)?;
+    if parsed.command != "ROOMSTATE" {
+        return None;
+    }
+    let tags = parse_tags(parsed.tags_raw?);
     tags.get("room-id").filter(|s| !s.is_empty()).cloned()
 }
 
@@ -189,29 +235,31 @@ fn parse_tags(raw: &str) -> HashMap<String, String> {
 }
 
 fn unescape_tag(v: &str) -> String {
-    v.replace("\\s", " ")
-        .replace("\\:", ";")
-        .replace("\\\\", "\\")
-        .replace("\\r", "\r")
-        .replace("\\n", "\n")
+    let mut out = String::with_capacity(v.len());
+    let mut chars = v.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('s') => out.push(' '),
+                Some(':') => out.push(';'),
+                Some('\\') => out.push('\\'),
+                Some('r') | Some('n') => out.push(' '),
+                Some(other) => out.push(other),
+                None => {}
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn parse_irc_line(line: &str, emote_map: &HashMap<String, EmoteData>) -> Option<ChatMessage> {
-    let (tags, rest) = if let Some(stripped) = line.strip_prefix('@') {
-        let (t, r) = stripped.split_once(' ')?;
-        (parse_tags(t), r)
-    } else {
-        (HashMap::new(), line)
-    };
-
-    let (prefix, rest) = if let Some(stripped) = rest.strip_prefix(':') {
-        let (p, r) = stripped.split_once(' ')?;
-        (Some(p), r)
-    } else {
-        (None, rest)
-    };
-
-    let (command, rest) = rest.split_once(' ').unwrap_or((rest, ""));
+    let parsed = split_irc_line(line)?;
+    let tags = parsed.tags_raw.map(parse_tags).unwrap_or_default();
+    let prefix = parsed.prefix;
+    let command = parsed.command;
+    let rest = parsed.rest;
     let text = rest
         .split_once(" :")
         .map(|(_, m)| m.to_string())
@@ -394,5 +442,18 @@ mod tests {
     fn extracts_room_id_from_roomstate() {
         let line = "@emote-only=0;room-id=12345678;slow=0 :tmi.twitch.tv ROOMSTATE #channel";
         assert_eq!(extract_room_id(line).as_deref(), Some("12345678"));
+
+        let spoofed_privmsg =
+            "@room-id=12345678;display-name=Troll :troll!t@t.tmi.twitch.tv PRIVMSG #channel :hello ROOMSTATE world";
+        assert_eq!(extract_room_id(spoofed_privmsg), None);
+        let msg = parse_irc_line(spoofed_privmsg, &HashMap::new()).expect("valid PRIVMSG");
+        assert_eq!(msg.raw_text, "hello ROOMSTATE world");
+    }
+
+    #[test]
+    fn unescapes_irc_tags_in_single_pass() {
+        assert_eq!(unescape_tag(r"hola\smundo\:ok"), "hola mundo;ok");
+        assert_eq!(unescape_tag(r"\\s\\n"), r"\s\n");
+        assert_eq!(unescape_tag(r"line1\nline2\rline3"), "line1 line2 line3");
     }
 }

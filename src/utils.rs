@@ -17,10 +17,19 @@ pub fn hash_color(name: &str) -> String {
     CHAT_COLORS[idx].to_string()
 }
 
+pub fn normalize_hex_color(color: &str) -> Option<String> {
+    let trimmed = color.trim().trim_start_matches('#');
+    if trimmed.len() == 6 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(format!("#{}", trimmed.to_ascii_uppercase()))
+    } else {
+        None
+    }
+}
+
 pub fn ensure_readable_color(color: Option<&str>, fallback_name: &str) -> String {
-    match color {
-        Some(c) if !c.trim().is_empty() => c.trim().to_string(),
-        _ => hash_color(fallback_name),
+    match color.and_then(normalize_hex_color) {
+        Some(valid_hex) => valid_hex,
+        None => hash_color(fallback_name),
     }
 }
 
@@ -53,13 +62,13 @@ pub struct ParsedStream {
 }
 
 pub fn parse_stream_url(input: &str) -> Option<ParsedStream> {
-    if let Some(ch) = extract_twitch_channel(input) {
+    if let Some(ch) = extract_twitch_url(input) {
         return Some(ParsedStream {
             platform: Platform::Twitch,
             channel: ch,
         });
     }
-    if let Some(vid) = extract_youtube_target(input) {
+    if let Some(vid) = extract_youtube_url(input) {
         return Some(ParsedStream {
             platform: Platform::YouTube,
             channel: vid,
@@ -71,18 +80,33 @@ pub fn parse_stream_url(input: &str) -> Option<ParsedStream> {
             channel: ch,
         });
     }
+    if let Some(ch) = extract_twitch_plain(input) {
+        return Some(ParsedStream {
+            platform: Platform::Twitch,
+            channel: ch,
+        });
+    }
+    if let Some(vid) = extract_youtube_plain(input) {
+        return Some(ParsedStream {
+            platform: Platform::YouTube,
+            channel: vid,
+        });
+    }
     None
 }
 
-fn extract_twitch_channel(input: &str) -> Option<String> {
+fn extract_twitch_plain(input: &str) -> Option<String> {
     static PLAIN_RE: OnceLock<Regex> = OnceLock::new();
+    let trimmed = input.trim();
+    let plain_re = PLAIN_RE.get_or_init(|| Regex::new(r"^#?([a-zA-Z0-9_]{3,25})$").unwrap());
+    let caps = plain_re.captures(trimmed)?;
+    Some(caps[1].to_lowercase())
+}
+
+fn extract_twitch_url(input: &str) -> Option<String> {
     static URL_RE: OnceLock<Regex> = OnceLock::new();
 
     let trimmed = input.trim();
-    let plain_re = PLAIN_RE.get_or_init(|| Regex::new(r"^#?([a-zA-Z0-9_]{3,25})$").unwrap());
-    if let Some(caps) = plain_re.captures(trimmed) {
-        return Some(caps[1].to_lowercase());
-    }
     let url_re = URL_RE.get_or_init(|| {
         Regex::new(r"(?i)^(?:https?://)?(?:www\.|m\.)?twitch\.tv/(?:popout/|moderator/)?([a-z0-9_]{3,25})(?:/|$|\?)").unwrap()
     });
@@ -107,19 +131,25 @@ fn extract_twitch_channel(input: &str) -> Option<String> {
     Some(candidate)
 }
 
-fn extract_youtube_target(input: &str) -> Option<String> {
+fn extract_youtube_plain(input: &str) -> Option<String> {
     static PLAIN_RE: OnceLock<Regex> = OnceLock::new();
+    let trimmed = input.trim();
+    let plain_re = PLAIN_RE.get_or_init(|| Regex::new(r"^[a-zA-Z0-9_-]{11}$").unwrap());
+    if plain_re.is_match(trimmed) {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
+fn extract_youtube_url(input: &str) -> Option<String> {
     static URL_RE: OnceLock<Regex> = OnceLock::new();
     static HANDLE_RE: OnceLock<Regex> = OnceLock::new();
 
     let trimmed = input.trim();
-    let plain_re = PLAIN_RE.get_or_init(|| Regex::new(r"^[a-zA-Z0-9_-]{11}$").unwrap());
-    if plain_re.is_match(trimmed) {
-        return Some(trimmed.to_string());
-    }
     let url_re = URL_RE.get_or_init(|| {
         Regex::new(
-            r"(?i)(?:https?://)?(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|embed/|v/|live/|shorts/)|youtu\.be/)([a-zA-Z0-9_-]{11})",
+            r"(?i)^(?:https?://)?(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:[^#\s]*&)?v=|embed/|v/|live/|shorts/)|youtu\.be/)([a-zA-Z0-9_-]{11})(?:[/?&#]|$)",
         )
         .unwrap()
     });
@@ -196,5 +226,11 @@ mod tests {
             parse_hex_color("invalid"),
             Color32::from_rgb(0x60, 0xA5, 0xFA)
         );
+        assert_eq!(
+            ensure_readable_color(Some("transparent"), "Alice"),
+            hash_color("Alice")
+        );
+        assert_eq!(ensure_readable_color(Some(" #aabbcc "), "Alice"), "#AABBCC");
+        assert!(parse_stream_url("https://evil.example/?q=youtu.be/dQw4w9WgXcQ").is_none());
     }
 }

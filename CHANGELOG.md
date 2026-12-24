@@ -2,6 +2,22 @@
 
 All notable changes to **MultiChat Viewer** are documented in this file.
 
+## [0.3.2] - 2026-12-24
+
+### Security
+- **Animated image decoder hardening**: Validate dimensions and enforce `image::Limits` before allocating frames in `GifDecoder` and `WebPDecoder` to prevent oversized animated emote decompression bombs.
+- **OBS overlay server hardening**: Enforce strict `Host` and `Origin` loopback header validation (mitigating DNS rebinding), cap concurrent TCP/SSE connections (`32`), restrict CSP `img-src` to `ALLOWED_EMOTE_HOSTS`, and add `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`.
+- **Emote flood & memory resilience**: Cap concurrent emote downloads (`12`), limit emotes tokenized per message (`24`), switch emote cache eviction to LRU, bound the app event channel (`2048` with reserved control slots), and cap API HTTP response sizes.
+- **Input & export sanitization**: Validate author colors strictly to `#RRGGBB`, sanitize `\r`/`\n` in `.txt` chat exports (preventing log-line forging), prevent same-second export file overwrites with `create_new`, and strip XML/SSML `<...>` tags from TTS text.
+- **CI/CD hardening**: Scope `contents: write` strictly to the `publish` job in `release.yml`, validate manual release tags, and add `rustsec/audit-check` to CI.
+
+### Fixed
+- **Twitch `ROOMSTATE` parser bug**: Match the parsed IRC command instead of substring `contains(" ROOMSTATE ")` so chat messages mentioning `ROOMSTATE` are no longer dropped or re-triggering channel emote API requests; fixed single-pass `unescape_tag` and `PING` sanitization.
+- **YouTube live chat resilience**: Added automatic reconnect with exponential backoff and clamped `timeoutMs` (`1s–60s`) to prevent tight polling loops.
+- **TTS Stop reliability**: Replaced the TTS channel with a `Mutex<VecDeque>` + `Condvar` queue so **Stop / clear queue** always succeeds even under chat spam.
+- **Config persistence & validation**: Atomic `config.json` writes via temporary file rename and strict bounds/finiteness validation on load (including window opacity).
+- **URL parser & performance**: Prioritized explicit stream URLs before plain channel fallbacks, anchored YouTube URL regex, and cached `Arc<HashMap>` per channel in `EmoteStore`.
+
 ## [0.3.1] - 2026-12-22
 
 ### Changed

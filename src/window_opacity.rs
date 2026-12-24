@@ -12,7 +12,11 @@ pub fn set_window_opacity(frame: &eframe::Frame, opacity: f32) {
     };
     if let RawWindowHandle::Win32(win32) = handle.as_raw() {
         let hwnd = win32.hwnd.get() as HWND;
-        let clamped = opacity.clamp(0.2, 1.0);
+        let clamped = if opacity.is_finite() {
+            opacity.clamp(0.2, 1.0)
+        } else {
+            1.0
+        };
         let alpha = (clamped * 255.0).round() as u8;
         unsafe {
             let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);

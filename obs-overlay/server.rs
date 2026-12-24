@@ -1,15 +1,18 @@
 use chrono::Local;
 use serde::Serialize;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{broadcast, watch, Semaphore};
 
-use crate::emotes::is_allowed_emote_url;
+use crate::emotes::{is_allowed_emote_url, ALLOWED_EMOTE_HOSTS};
 use crate::types::{AppSettings, ChatMessage, MessageToken, Platform};
+use crate::utils::normalize_hex_color;
 
 const MAX_REQUEST_BYTES: usize = 4096;
 const BROADCAST_CAPACITY: usize = 128;
+const MAX_OVERLAY_CONNECTIONS: usize = 32;
 const OVERLAY_HTML: &str = include_str!("index.html");
 
 #[derive(Debug, Clone, Serialize)]
@@ -52,6 +55,7 @@ impl ObsOverlayHandle {
         let (tx, _) = broadcast::channel::<String>(BROADCAST_CAPACITY);
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
         let tx_clone = tx.clone();
+        let conn_limit = Arc::new(Semaphore::new(MAX_OVERLAY_CONNECTIONS));
 
         tokio::spawn(async move {
             loop {
@@ -62,12 +66,23 @@ impl ObsOverlayHandle {
                         }
                     }
                     accepted = listener.accept() => {
-                        if let Ok((stream, _)) = accepted {
-                            let rx = tx_clone.subscribe();
-                            let stop = shutdown_rx.clone();
-                            tokio::spawn(async move {
-                                handle_connection(stream, rx, stop).await;
-                            });
+                        if let Ok((mut stream, _)) = accepted {
+                            match conn_limit.clone().try_acquire_owned() {
+                                Ok(permit) => {
+                                    let rx = tx_clone.subscribe();
+                                    let stop = shutdown_rx.clone();
+                                    tokio::spawn(async move {
+                                        let _permit = permit;
+                                        handle_connection(stream, port, rx, stop).await;
+                                    });
+                                }
+                                Err(_) => {
+                                    tokio::spawn(async move {
+                                        let resp = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 4\r\nConnection: close\r\n\r\nBusy";
+                                        let _ = stream.write_all(resp.as_bytes()).await;
+                                    });
+                                }
+                            }
                         }
                     }
                 }
@@ -138,6 +153,21 @@ pub fn build_overlay_url(port: u16, settings: &AppSettings) -> String {
     )
 }
 
+fn overlay_csp_header() -> &'static str {
+    static CSP: OnceLock<String> = OnceLock::new();
+    CSP.get_or_init(|| {
+        let mut img_sources = Vec::with_capacity(ALLOWED_EMOTE_HOSTS.len() * 2);
+        for host in ALLOWED_EMOTE_HOSTS {
+            img_sources.push(format!("https://{host}"));
+            img_sources.push(format!("https://*.{host}"));
+        }
+        format!(
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src {}; connect-src 'self'",
+            img_sources.join(" ")
+        )
+    })
+}
+
 fn serialize_overlay_message(msg: &ChatMessage) -> Option<String> {
     let tokens = msg
         .tokens
@@ -154,11 +184,14 @@ fn serialize_overlay_message(msg: &ChatMessage) -> Option<String> {
         })
         .collect();
 
+    let safe_color =
+        normalize_hex_color(&msg.author_color).unwrap_or_else(|| "#60A5FA".to_string());
+
     let payload = OverlayPayload {
         platform: msg.platform.as_str(),
         platform_label: msg.platform.short_label(),
         author_name: msg.author_name.clone(),
-        author_color: msg.author_color.clone(),
+        author_color: safe_color,
         is_owner: msg.is_owner,
         is_moderator: msg.is_moderator,
         is_donation: msg.is_donation,
@@ -182,27 +215,99 @@ fn parse_request_path(raw: &str) -> Option<&str> {
     Some(path.split('?').next().unwrap_or(path))
 }
 
+fn is_allowed_local_host(host: &str, port: u16) -> bool {
+    let lower = host.trim().to_ascii_lowercase();
+    lower == format!("127.0.0.1:{port}")
+        || lower == format!("localhost:{port}")
+        || lower == format!("[::1]:{port}")
+}
+
+fn is_allowed_local_origin(origin: &str, port: u16) -> bool {
+    let lower = origin.trim().to_ascii_lowercase();
+    lower == format!("http://127.0.0.1:{port}")
+        || lower == format!("http://localhost:{port}")
+        || lower == format!("http://[::1]:{port}")
+}
+
+fn validate_local_request_headers(raw: &str, port: u16) -> bool {
+    let mut saw_host = false;
+    for line in raw.lines().skip(1) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = trimmed.split_once(':') {
+            let name_lower = name.trim().to_ascii_lowercase();
+            if name_lower == "host" {
+                if saw_host || !is_allowed_local_host(value, port) {
+                    return false;
+                }
+                saw_host = true;
+            } else if name_lower == "origin" && !is_allowed_local_origin(value, port) {
+                return false;
+            }
+        }
+    }
+    saw_host
+}
+
+async fn read_http_request(stream: &mut TcpStream) -> Option<String> {
+    let mut buf = Vec::with_capacity(512);
+    let mut tmp = [0u8; 1024];
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+
+    while buf.len() < MAX_REQUEST_BYTES {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return None;
+        }
+        let n = match tokio::time::timeout(remaining, stream.read(&mut tmp)).await {
+            Ok(Ok(0)) => break,
+            Ok(Ok(n)) => n,
+            _ => return None,
+        };
+        let to_take = n.min(MAX_REQUEST_BYTES - buf.len());
+        buf.extend_from_slice(&tmp[..to_take]);
+        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+            break;
+        }
+    }
+
+    if buf.is_empty() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
 async fn handle_connection(
     mut stream: TcpStream,
+    port: u16,
     mut rx: broadcast::Receiver<String>,
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
-    let mut buf = [0u8; MAX_REQUEST_BYTES];
-    let n = match tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buf)).await {
-        Ok(Ok(n)) if n > 0 => n,
-        _ => return,
+    let Some(req) = read_http_request(&mut stream).await else {
+        return;
     };
 
-    let req = String::from_utf8_lossy(&buf[..n]);
+    if !validate_local_request_headers(&req, port) {
+        let resp =
+            "HTTP/1.1 403 Forbidden\r\nContent-Length: 9\r\nConnection: close\r\n\r\nForbidden";
+        let _ = stream.write_all(resp.as_bytes()).await;
+        return;
+    }
+
     match parse_request_path(&req) {
         Some("/") | Some("/index.html") => {
             let body = OVERLAY_HTML.as_bytes();
+            let csp = overlay_csp_header();
             let header = format!(
                 "HTTP/1.1 200 OK\r\n\
                  Content-Type: text/html; charset=utf-8\r\n\
                  Content-Length: {}\r\n\
                  Cache-Control: no-store\r\n\
-                 Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https:; connect-src 'self'\r\n\
+                 X-Content-Type-Options: nosniff\r\n\
+                 Referrer-Policy: no-referrer\r\n\
+                 Content-Security-Policy: {csp}\r\n\
                  Connection: close\r\n\r\n",
                 body.len()
             );
@@ -214,6 +319,7 @@ async fn handle_connection(
             let header = "HTTP/1.1 200 OK\r\n\
                           Content-Type: text/event-stream\r\n\
                           Cache-Control: no-cache\r\n\
+                          X-Content-Type-Options: nosniff\r\n\
                           Connection: keep-alive\r\n\r\n\
                           : connected\n\n";
             if stream.write_all(header.as_bytes()).await.is_err() {
@@ -265,14 +371,38 @@ mod tests {
     #[test]
     fn parses_http_get_paths_and_rejects_other_methods() {
         assert_eq!(
-            parse_request_path("GET / HTTP/1.1\r\nHost: localhost"),
+            parse_request_path("GET / HTTP/1.1\r\nHost: 127.0.0.1:8787"),
             Some("/")
         );
         assert_eq!(
-            parse_request_path("GET /events?v=1 HTTP/1.1\r\nHost: localhost"),
+            parse_request_path("GET /events?v=1 HTTP/1.1\r\nHost: localhost:8787"),
             Some("/events")
         );
         assert_eq!(parse_request_path("POST /events HTTP/1.1\r\n"), None);
+    }
+
+    #[test]
+    fn validates_local_host_and_origin_headers_against_dns_rebinding() {
+        assert!(validate_local_request_headers(
+            "GET / HTTP/1.1\r\nHost: 127.0.0.1:8787\r\n\r\n",
+            8787
+        ));
+        assert!(validate_local_request_headers(
+            "GET /events HTTP/1.1\r\nHost: localhost:8787\r\nOrigin: http://localhost:8787\r\n\r\n",
+            8787
+        ));
+        assert!(!validate_local_request_headers(
+            "GET /events HTTP/1.1\r\nHost: evil.example:8787\r\n\r\n",
+            8787
+        ));
+        assert!(!validate_local_request_headers(
+            "GET /events HTTP/1.1\r\nHost: 127.0.0.1:8787\r\nOrigin: https://evil.example\r\n\r\n",
+            8787
+        ));
+        assert!(!validate_local_request_headers(
+            "GET / HTTP/1.1\r\n\r\n",
+            8787
+        ));
     }
 
     #[test]
@@ -280,7 +410,7 @@ mod tests {
         let msg = ChatMessage {
             platform: Platform::Twitch,
             author_name: "Alice".into(),
-            author_color: "#9146FF".into(),
+            author_color: "transparent".into(),
             is_owner: false,
             is_moderator: true,
             tokens: vec![
@@ -303,6 +433,7 @@ mod tests {
         let json_str = serialize_overlay_message(&msg).expect("serialized");
         let parsed: serde_json::Value = serde_json::from_str(&json_str).expect("valid json");
         assert_eq!(parsed["platform"], "twitch");
+        assert_eq!(parsed["author_color"], "#60A5FA");
         assert_eq!(parsed["is_donation"], true);
         assert_eq!(parsed["tokens"][0]["kind"], "emote");
         assert_eq!(parsed["tokens"][1]["kind"], "text");
@@ -328,7 +459,9 @@ mod tests {
     }
 
     #[test]
-    fn embeds_non_empty_overlay_html() {
+    fn embeds_non_empty_overlay_html_and_strict_csp() {
         assert!(OVERLAY_HTML.contains("EventSource(\"/events\")"));
+        assert!(overlay_csp_header().contains("https://cdn.7tv.app"));
+        assert!(!overlay_csp_header().contains("img-src https:;"));
     }
 }

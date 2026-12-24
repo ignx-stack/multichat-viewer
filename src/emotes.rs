@@ -1,6 +1,6 @@
 use crate::types::{AppEvent, EmoteData, EmoteFrame, MessageToken, Platform};
 use egui::ColorImage;
-use image::{AnimationDecoder, ImageFormat, Limits};
+use image::{AnimationDecoder, ImageDecoder, ImageFormat, Limits};
 use regex::Regex;
 use reqwest::redirect::Policy;
 use serde_json::Value;
@@ -8,16 +8,20 @@ use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tokio::sync::{mpsc, RwLock};
+use tokio::sync::{mpsc, RwLock, Semaphore};
 
 const MAX_EMOTE_BYTES: usize = 2 * 1024 * 1024; // 2 MiB
+const MAX_API_JSON_BYTES: usize = 4 * 1024 * 1024; // 4 MiB
 const MAX_EMOTE_DIMENSION: u32 = 512;
+const MAX_EMOTE_DECODE_ALLOC: u64 = 8 * 1024 * 1024; // 8 MiB
 const MAX_ANIM_FRAMES: usize = 48;
 const MAX_ANIM_TOTAL_BYTES: usize = 12 * 1024 * 1024; // 12 MiB decoded RGBA across frames
+const MAX_EMOTES_PER_MESSAGE: usize = 24;
+const MAX_CONCURRENT_EMOTE_DOWNLOADS: usize = 12;
 const MIN_FRAME_DELAY_MS: u32 = 30;
 const MAX_FRAME_DELAY_MS: u32 = 2000;
 
-const ALLOWED_EMOTE_HOSTS: &[&str] = &[
+pub const ALLOWED_EMOTE_HOSTS: &[&str] = &[
     "cdn.7tv.app",
     "7tv.app",
     "cdn.betterttv.net",
@@ -97,6 +101,39 @@ fn emote_cdn_client() -> &'static reqwest::Client {
     })
 }
 
+fn emote_download_semaphore() -> &'static Semaphore {
+    static SEM: OnceLock<Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| Semaphore::new(MAX_CONCURRENT_EMOTE_DOWNLOADS))
+}
+
+pub async fn read_response_bytes_limited(
+    mut resp: reqwest::Response,
+    max_bytes: usize,
+) -> Option<Vec<u8>> {
+    if !resp.status().is_success() {
+        return None;
+    }
+    if let Some(len) = resp.content_length() {
+        if len as usize > max_bytes {
+            return None;
+        }
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp.chunk().await.ok()? {
+        if bytes.len().saturating_add(chunk.len()) > max_bytes {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Some(bytes)
+}
+
+async fn fetch_json_limited(client: &reqwest::Client, url: &str) -> Option<Value> {
+    let resp = client.get(url).send().await.ok()?;
+    let bytes = read_response_bytes_limited(resp, MAX_API_JSON_BYTES).await?;
+    serde_json::from_slice(&bytes).ok()
+}
+
 #[derive(Clone, Default)]
 pub struct EmoteStore {
     inner: Arc<RwLock<EmoteStoreInner>>,
@@ -104,8 +141,24 @@ pub struct EmoteStore {
 
 #[derive(Default)]
 struct EmoteStoreInner {
-    global: HashMap<String, EmoteData>,
+    global: Arc<HashMap<String, EmoteData>>,
     channels: HashMap<String, HashMap<String, EmoteData>>,
+    merged_cache: HashMap<String, Arc<HashMap<String, EmoteData>>>,
+}
+
+impl EmoteStoreInner {
+    fn rebuild_merged(&mut self, channel_key: &str) -> Arc<HashMap<String, EmoteData>> {
+        let mut merged = (*self.global).clone();
+        if let Some(ch) = self.channels.get(channel_key) {
+            for (k, v) in ch {
+                merged.insert(k.clone(), v.clone());
+            }
+        }
+        let arc = Arc::new(merged);
+        self.merged_cache
+            .insert(channel_key.to_string(), arc.clone());
+        arc
+    }
 }
 
 impl EmoteStore {
@@ -118,48 +171,35 @@ impl EmoteStore {
         let mut map = HashMap::new();
 
         // 7TV global
-        if let Ok(resp) = client
-            .get("https://7tv.io/v3/emote-sets/global")
-            .send()
-            .await
+        if let Some(data) = fetch_json_limited(client, "https://7tv.io/v3/emote-sets/global").await
         {
-            if let Ok(data) = resp.json::<Value>().await {
-                if let Some(emotes) = data.get("emotes").and_then(|e| e.as_array()) {
-                    for emote in emotes {
-                        add_7tv_emote(emote, &mut map);
-                    }
+            if let Some(emotes) = data.get("emotes").and_then(|e| e.as_array()) {
+                for emote in emotes {
+                    add_7tv_emote(emote, &mut map);
                 }
             }
         }
 
         // BTTV global
-        if let Ok(resp) = client
-            .get("https://api.betterttv.net/3/cached/emotes/global")
-            .send()
-            .await
+        if let Some(data) =
+            fetch_json_limited(client, "https://api.betterttv.net/3/cached/emotes/global").await
         {
-            if let Ok(data) = resp.json::<Value>().await {
-                if let Some(emotes) = data.as_array() {
-                    for emote in emotes {
-                        add_bttv_emote(emote, &mut map);
-                    }
+            if let Some(emotes) = data.as_array() {
+                for emote in emotes {
+                    add_bttv_emote(emote, &mut map);
                 }
             }
         }
 
         // FFZ global
-        if let Ok(resp) = client
-            .get("https://api.frankerfacez.com/v1/set/global")
-            .send()
-            .await
+        if let Some(data) =
+            fetch_json_limited(client, "https://api.frankerfacez.com/v1/set/global").await
         {
-            if let Ok(data) = resp.json::<Value>().await {
-                if let Some(sets) = data.get("sets").and_then(|s| s.as_object()) {
-                    for set in sets.values() {
-                        if let Some(emotes) = set.get("emoticons").and_then(|e| e.as_array()) {
-                            for emote in emotes {
-                                add_ffz_emote(emote, &mut map);
-                            }
+            if let Some(sets) = data.get("sets").and_then(|s| s.as_object()) {
+                for set in sets.values() {
+                    if let Some(emotes) = set.get("emoticons").and_then(|e| e.as_array()) {
+                        for emote in emotes {
+                            add_ffz_emote(emote, &mut map);
                         }
                     }
                 }
@@ -167,7 +207,8 @@ impl EmoteStore {
         }
 
         let mut inner = self.inner.write().await;
-        inner.global = map;
+        inner.global = Arc::new(map);
+        inner.merged_cache.clear();
     }
 
     pub async fn load_twitch_channel_emotes(&self, twitch_user_id: &str, channel_name: &str) {
@@ -190,62 +231,57 @@ impl EmoteStore {
         let mut map = HashMap::new();
 
         // 7TV channel
-        if let Ok(resp) = client
-            .get(format!("https://7tv.io/v3/users/twitch/{twitch_user_id}"))
-            .send()
-            .await
+        if let Some(data) = fetch_json_limited(
+            client,
+            &format!("https://7tv.io/v3/users/twitch/{twitch_user_id}"),
+        )
+        .await
         {
-            if let Ok(data) = resp.json::<Value>().await {
-                if let Some(emotes) = data.pointer("/emote_set/emotes").and_then(|e| e.as_array()) {
-                    for emote in emotes {
-                        add_7tv_emote(emote, &mut map);
-                    }
+            if let Some(emotes) = data.pointer("/emote_set/emotes").and_then(|e| e.as_array()) {
+                for emote in emotes {
+                    add_7tv_emote(emote, &mut map);
                 }
             }
         }
 
         // BTTV channel
-        if let Ok(resp) = client
-            .get(format!(
-                "https://api.betterttv.net/3/cached/users/twitch/{twitch_user_id}"
-            ))
-            .send()
-            .await
+        if let Some(data) = fetch_json_limited(
+            client,
+            &format!("https://api.betterttv.net/3/cached/users/twitch/{twitch_user_id}"),
+        )
+        .await
         {
-            if let Ok(data) = resp.json::<Value>().await {
-                for key in ["channelEmotes", "sharedEmotes"] {
-                    if let Some(emotes) = data.get(key).and_then(|e| e.as_array()) {
-                        for emote in emotes {
-                            add_bttv_emote(emote, &mut map);
-                        }
+            for key in ["channelEmotes", "sharedEmotes"] {
+                if let Some(emotes) = data.get(key).and_then(|e| e.as_array()) {
+                    for emote in emotes {
+                        add_bttv_emote(emote, &mut map);
                     }
                 }
             }
         }
 
         // FFZ channel
-        if let Ok(resp) = client
-            .get(format!(
-                "https://api.frankerfacez.com/v1/room/{channel_name}"
-            ))
-            .send()
-            .await
+        if let Some(data) = fetch_json_limited(
+            client,
+            &format!("https://api.frankerfacez.com/v1/room/{channel_name}"),
+        )
+        .await
         {
-            if let Ok(data) = resp.json::<Value>().await {
-                if let Some(sets) = data.get("sets").and_then(|s| s.as_object()) {
-                    for set in sets.values() {
-                        if let Some(emotes) = set.get("emoticons").and_then(|e| e.as_array()) {
-                            for emote in emotes {
-                                add_ffz_emote(emote, &mut map);
-                            }
+            if let Some(sets) = data.get("sets").and_then(|s| s.as_object()) {
+                for set in sets.values() {
+                    if let Some(emotes) = set.get("emoticons").and_then(|e| e.as_array()) {
+                        for emote in emotes {
+                            add_ffz_emote(emote, &mut map);
                         }
                     }
                 }
             }
         }
 
+        let key = format!("twitch:{channel_name}");
         let mut inner = self.inner.write().await;
-        inner.channels.insert(format!("twitch:{channel_name}"), map);
+        inner.channels.insert(key.clone(), map);
+        inner.rebuild_merged(&key);
     }
 
     pub async fn load_kick_channel_emotes(&self, kick_user_id: &str, channel_slug: &str) {
@@ -267,35 +303,42 @@ impl EmoteStore {
         let client = api_client();
         let mut map = HashMap::new();
 
-        if let Ok(resp) = client
-            .get(format!("https://7tv.io/v3/users/kick/{kick_user_id}"))
-            .send()
-            .await
+        if let Some(data) = fetch_json_limited(
+            client,
+            &format!("https://7tv.io/v3/users/kick/{kick_user_id}"),
+        )
+        .await
         {
-            if let Ok(data) = resp.json::<Value>().await {
-                if let Some(emotes) = data.pointer("/emote_set/emotes").and_then(|e| e.as_array()) {
-                    for emote in emotes {
-                        add_7tv_emote(emote, &mut map);
-                    }
+            if let Some(emotes) = data.pointer("/emote_set/emotes").and_then(|e| e.as_array()) {
+                for emote in emotes {
+                    add_7tv_emote(emote, &mut map);
                 }
             }
         }
 
         if !map.is_empty() {
+            let key = format!("kick:{channel_slug}");
             let mut inner = self.inner.write().await;
-            inner.channels.insert(format!("kick:{channel_slug}"), map);
+            inner.channels.insert(key.clone(), map);
+            inner.rebuild_merged(&key);
         }
     }
 
-    pub async fn get_emotes_for_channel(&self, channel_key: &str) -> HashMap<String, EmoteData> {
-        let inner = self.inner.read().await;
-        let mut merged = inner.global.clone();
-        if let Some(ch) = inner.channels.get(channel_key) {
-            for (k, v) in ch {
-                merged.insert(k.clone(), v.clone());
+    pub async fn get_emotes_for_channel(
+        &self,
+        channel_key: &str,
+    ) -> Arc<HashMap<String, EmoteData>> {
+        {
+            let inner = self.inner.read().await;
+            if let Some(cached) = inner.merged_cache.get(channel_key) {
+                return cached.clone();
+            }
+            if !inner.channels.contains_key(channel_key) {
+                return inner.global.clone();
             }
         }
-        merged
+        let mut inner = self.inner.write().await;
+        inner.rebuild_merged(channel_key)
     }
 }
 
@@ -363,9 +406,19 @@ fn add_ffz_emote(emote: &Value, map: &mut HashMap<String, EmoteData>) {
     );
 }
 
-pub fn tokenize_text_with_emotes(
+fn push_text_word(tokens: &mut Vec<MessageToken>, word: &str) {
+    if let Some(MessageToken::Text(ref mut prev)) = tokens.last_mut() {
+        prev.push(' ');
+        prev.push_str(word);
+    } else {
+        tokens.push(MessageToken::Text(word.to_string()));
+    }
+}
+
+fn tokenize_text_with_emotes_capped(
     text: &str,
     emote_map: &HashMap<String, EmoteData>,
+    emote_count: &mut usize,
 ) -> Vec<MessageToken> {
     if text.is_empty() {
         return Vec::new();
@@ -375,16 +428,24 @@ pub fn tokenize_text_with_emotes(
         if word.is_empty() {
             continue;
         }
-        if let Some(emote) = emote_map.get(word) {
-            tokens.push(MessageToken::Emote(emote.clone()));
-        } else if let Some(MessageToken::Text(ref mut prev)) = tokens.last_mut() {
-            prev.push(' ');
-            prev.push_str(word);
-        } else {
-            tokens.push(MessageToken::Text(word.to_string()));
+        if *emote_count < MAX_EMOTES_PER_MESSAGE {
+            if let Some(emote) = emote_map.get(word) {
+                *emote_count += 1;
+                tokens.push(MessageToken::Emote(emote.clone()));
+                continue;
+            }
         }
+        push_text_word(&mut tokens, word);
     }
     tokens
+}
+
+pub fn tokenize_text_with_emotes(
+    text: &str,
+    emote_map: &HashMap<String, EmoteData>,
+) -> Vec<MessageToken> {
+    let mut emote_count = 0;
+    tokenize_text_with_emotes_capped(text, emote_map, &mut emote_count)
 }
 
 pub fn tokenize_message(
@@ -436,6 +497,7 @@ fn tokenize_twitch_message(
     let chars: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();
     let mut last_end = 0;
+    let mut emote_count = 0;
 
     for (start, end, id) in positions {
         if start < last_end {
@@ -445,7 +507,11 @@ fn tokenize_twitch_message(
             let segment: String = chars[last_end..start].iter().collect();
             let segment = segment.trim();
             if !segment.is_empty() {
-                tokens.extend(tokenize_text_with_emotes(segment, emote_map));
+                tokens.extend(tokenize_text_with_emotes_capped(
+                    segment,
+                    emote_map,
+                    &mut emote_count,
+                ));
             }
         }
         let end_clamped = end.saturating_add(1).min(chars.len());
@@ -454,10 +520,15 @@ fn tokenize_twitch_message(
         } else {
             String::new()
         };
-        tokens.push(MessageToken::Emote(EmoteData {
-            name,
-            url: format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/1.0"),
-        }));
+        if emote_count < MAX_EMOTES_PER_MESSAGE {
+            emote_count += 1;
+            tokens.push(MessageToken::Emote(EmoteData {
+                name,
+                url: format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/1.0"),
+            }));
+        } else if !name.is_empty() {
+            push_text_word(&mut tokens, &name);
+        }
         last_end = end_clamped;
     }
 
@@ -465,7 +536,11 @@ fn tokenize_twitch_message(
         let segment: String = chars[last_end..].iter().collect();
         let segment = segment.trim();
         if !segment.is_empty() {
-            tokens.extend(tokenize_text_with_emotes(segment, emote_map));
+            tokens.extend(tokenize_text_with_emotes_capped(
+                segment,
+                emote_map,
+                &mut emote_count,
+            ));
         }
     }
 
@@ -481,22 +556,30 @@ fn tokenize_kick_message(text: &str, emote_map: &HashMap<String, EmoteData>) -> 
     let re = kick_emote_regex();
     let mut tokens = Vec::new();
     let mut last_index = 0;
+    let mut emote_count = 0;
 
     for caps in re.captures_iter(text) {
         let Some(m) = caps.get(0) else { continue };
         if m.start() > last_index {
             let segment = text[last_index..m.start()].trim();
             if !segment.is_empty() {
-                tokens.extend(tokenize_text_with_emotes(segment, emote_map));
+                tokens.extend(tokenize_text_with_emotes_capped(
+                    segment,
+                    emote_map,
+                    &mut emote_count,
+                ));
             }
         }
         let id = caps[1].to_string();
         let name = caps[2].to_string();
-        if is_safe_id(&id) {
+        if is_safe_id(&id) && emote_count < MAX_EMOTES_PER_MESSAGE {
+            emote_count += 1;
             tokens.push(MessageToken::Emote(EmoteData {
                 name,
                 url: format!("https://files.kick.com/emotes/{id}/fullsize"),
             }));
+        } else if !name.is_empty() {
+            push_text_word(&mut tokens, &name);
         }
         last_index = m.end();
     }
@@ -504,17 +587,25 @@ fn tokenize_kick_message(text: &str, emote_map: &HashMap<String, EmoteData>) -> 
     if last_index < text.len() {
         let segment = text[last_index..].trim();
         if !segment.is_empty() {
-            tokens.extend(tokenize_text_with_emotes(segment, emote_map));
+            tokens.extend(tokenize_text_with_emotes_capped(
+                segment,
+                emote_map,
+                &mut emote_count,
+            ));
         }
     }
 
     tokens
 }
 
-pub fn spawn_emote_download(url: String, tx: mpsc::UnboundedSender<AppEvent>, ctx: egui::Context) {
+pub fn spawn_emote_download(url: String, tx: mpsc::Sender<AppEvent>, ctx: egui::Context) {
     tokio::spawn(async move {
+        let _permit = match emote_download_semaphore().acquire().await {
+            Ok(p) => p,
+            Err(_) => return,
+        };
         let result = fetch_and_decode_image(&url).await;
-        let _ = tx.send(AppEvent::EmoteImageLoaded {
+        let _ = tx.try_send(AppEvent::EmoteImageLoaded {
             url,
             frames: result,
         });
@@ -527,25 +618,25 @@ async fn fetch_and_decode_image(url: &str) -> Option<Vec<EmoteFrame>> {
         return None;
     }
 
-    let mut resp = emote_cdn_client().get(url).send().await.ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    if let Some(len) = resp.content_length() {
-        if len as usize > MAX_EMOTE_BYTES {
-            return None;
-        }
-    }
-
-    let mut bytes = Vec::new();
-    while let Some(chunk) = resp.chunk().await.ok()? {
-        if bytes.len().saturating_add(chunk.len()) > MAX_EMOTE_BYTES {
-            return None;
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-
+    let resp = emote_cdn_client().get(url).send().await.ok()?;
+    let bytes = read_response_bytes_limited(resp, MAX_EMOTE_BYTES).await?;
     decode_emote_frames(&bytes)
+}
+
+fn emote_decode_limits() -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_EMOTE_DIMENSION);
+    limits.max_image_height = Some(MAX_EMOTE_DIMENSION);
+    limits.max_alloc = Some(MAX_EMOTE_DECODE_ALLOC);
+    limits
+}
+
+fn check_decoder_dimensions<D: ImageDecoder>(decoder: &mut D) -> bool {
+    let (w, h) = decoder.dimensions();
+    if w == 0 || h == 0 || w > MAX_EMOTE_DIMENSION || h > MAX_EMOTE_DIMENSION {
+        return false;
+    }
+    decoder.set_limits(emote_decode_limits()).is_ok()
 }
 
 fn clamp_delay_ms(numer_ms: u32, denom: u32) -> u32 {
@@ -593,17 +684,25 @@ pub fn decode_emote_frames(bytes: &[u8]) -> Option<Vec<EmoteFrame>> {
     let format = image::guess_format(bytes).ok();
 
     if format == Some(ImageFormat::Gif) {
-        if let Ok(decoder) = image::codecs::gif::GifDecoder::new(Cursor::new(bytes)) {
+        if let Ok(mut decoder) = image::codecs::gif::GifDecoder::new(Cursor::new(bytes)) {
+            if !check_decoder_dimensions(&mut decoder) {
+                return None;
+            }
             if let Some(frames) = collect_animated_frames(decoder) {
                 return Some(frames);
             }
         }
+        return None;
     } else if format == Some(ImageFormat::WebP) {
-        if let Ok(decoder) = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)) {
+        if let Ok(mut decoder) = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)) {
+            if !check_decoder_dimensions(&mut decoder) {
+                return None;
+            }
             if decoder.has_animation() {
                 if let Some(frames) = collect_animated_frames(decoder) {
                     return Some(frames);
                 }
+                return None;
             }
         }
     }
@@ -611,11 +710,7 @@ pub fn decode_emote_frames(bytes: &[u8]) -> Option<Vec<EmoteFrame>> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_EMOTE_DIMENSION);
-    limits.max_image_height = Some(MAX_EMOTE_DIMENSION);
-    limits.max_alloc = Some(8 * 1024 * 1024); // 8 MiB max decoded buffer
-    reader.limits(limits);
+    reader.limits(emote_decode_limits());
 
     let img = reader.decode().ok()?;
     let rgba = img.to_rgba8();
@@ -715,5 +810,31 @@ mod tests {
         assert_eq!(frames[0].delay_ms, MIN_FRAME_DELAY_MS);
         assert_eq!(frames[1].delay_ms, 120);
         assert_eq!(frames[0].image.size, [4, 4]);
+    }
+
+    #[test]
+    fn rejects_oversized_animated_gif_before_frame_allocation() {
+        // Minimal GIF89a header claiming 4096x4096 logical screen dimensions
+        let mut fake_gif = Vec::new();
+        fake_gif.extend_from_slice(b"GIF89a");
+        fake_gif.extend_from_slice(&4096u16.to_le_bytes()); // width
+        fake_gif.extend_from_slice(&4096u16.to_le_bytes()); // height
+        fake_gif.extend_from_slice(&[0x00, 0x00, 0x00, 0x3B]);
+        assert!(decode_emote_frames(&fake_gif).is_none());
+    }
+
+    #[test]
+    fn caps_kick_emotes_per_message() {
+        let map = HashMap::new();
+        let spam = (0..40)
+            .map(|i| format!("[emote:{i}:e{i}]"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let tokens = tokenize_message(&spam, Platform::Kick, &map, None);
+        let emote_count = tokens
+            .iter()
+            .filter(|t| matches!(t, MessageToken::Emote(_)))
+            .count();
+        assert_eq!(emote_count, MAX_EMOTES_PER_MESSAGE);
     }
 }

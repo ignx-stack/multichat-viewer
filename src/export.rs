@@ -1,6 +1,7 @@
 use chrono::Local;
 use serde::Serialize;
-use std::fs;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::PathBuf;
 
 use crate::types::ChatMessage;
@@ -23,6 +24,18 @@ struct ExportRecord<'a> {
     message: &'a str,
 }
 
+fn sanitize_log_line(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c == '\r' || c == '\n' || c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
 pub fn format_messages_txt(messages: &[ChatMessage]) -> String {
     let mut out = String::new();
     for msg in messages {
@@ -34,24 +47,23 @@ pub fn format_messages_txt(messages: &[ChatMessage]) -> String {
         } else {
             ""
         };
+        let author = sanitize_log_line(&msg.author_name);
         let donation = msg
             .donation_text
             .as_deref()
-            .map(|d| format!(" ({d})"))
+            .map(|d| format!(" ({})", sanitize_log_line(d)))
             .unwrap_or_default();
 
         if msg.raw_text.is_empty() {
             out.push_str(&format!(
-                "[{ts}] [{}]{role} {}{donation}\n",
+                "[{ts}] [{}]{role} {author}{donation}\n",
                 msg.platform.short_label(),
-                msg.author_name
             ));
         } else {
+            let text = sanitize_log_line(&msg.raw_text);
             out.push_str(&format!(
-                "[{ts}] [{}]{role} {}{donation}: {}\n",
+                "[{ts}] [{}]{role} {author}{donation}: {text}\n",
                 msg.platform.short_label(),
-                msg.author_name,
-                msg.raw_text
             ));
         }
     }
@@ -85,19 +97,31 @@ pub fn export_messages(messages: &[ChatMessage], format: ExportFormat) -> Result
         ExportFormat::Txt => "txt",
         ExportFormat::Json => "json",
     };
-    let filename = format!(
-        "multichat-export-{}.{ext}",
-        Local::now().format("%Y%m%d-%H%M%S")
-    );
-    let path = base_dir.join(filename);
-
+    let stamp = Local::now().format("%Y%m%d-%H%M%S");
     let content = match format {
         ExportFormat::Txt => format_messages_txt(messages),
         ExportFormat::Json => format_messages_json(messages).map_err(|e| e.to_string())?,
     };
 
-    fs::write(&path, content).map_err(|e| e.to_string())?;
-    Ok(path)
+    for suffix in 0..100u32 {
+        let filename = if suffix == 0 {
+            format!("multichat-export-{stamp}.{ext}")
+        } else {
+            format!("multichat-export-{stamp}-{suffix}.{ext}")
+        };
+        let path = base_dir.join(filename);
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                file.write_all(content.as_bytes())
+                    .map_err(|e| e.to_string())?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+
+    Err("Could not create a unique export file".to_string())
 }
 
 #[cfg(test)]
@@ -153,5 +177,24 @@ mod tests {
         assert_eq!(arr[0]["is_moderator"], true);
         assert_eq!(arr[1]["is_donation"], true);
         assert_eq!(arr[1]["donation_text"], "Super Chat $5.00");
+    }
+
+    #[test]
+    fn sanitizes_newlines_in_txt_export_to_prevent_log_forging() {
+        let msgs = vec![ChatMessage {
+            platform: Platform::Twitch,
+            author_name: "Evil\nUser".into(),
+            author_color: "#FF0000".into(),
+            is_owner: false,
+            is_moderator: false,
+            tokens: Vec::new(),
+            raw_text: "hello\n[2026-01-01 00:00:00] [TW] [HOST] Fake: spoofed".into(),
+            timestamp: Local::now(),
+            is_donation: false,
+            donation_text: None,
+            reply_to: None,
+        }];
+        let txt = format_messages_txt(&msgs);
+        assert_eq!(txt.lines().count(), 1);
     }
 }

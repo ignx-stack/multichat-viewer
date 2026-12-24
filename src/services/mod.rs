@@ -3,12 +3,20 @@ pub mod twitch;
 pub mod youtube;
 
 use crate::emotes::EmoteStore;
-use crate::types::{AppEvent, Platform};
+use crate::types::{AppEvent, ChatMessage, Platform};
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 pub const INITIAL_RECONNECT_DELAY: Duration = Duration::from_secs(2);
 pub const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(30);
+const RESERVED_CONTROL_SLOTS: usize = 64;
+
+/// Sends a chat message only while control-event headroom remains in the bounded channel.
+pub fn send_chat_message(tx: &mpsc::Sender<AppEvent>, msg: ChatMessage) {
+    if tx.capacity() > RESERVED_CONTROL_SLOTS {
+        let _ = tx.try_send(AppEvent::Message(msg));
+    }
+}
 
 pub fn next_backoff(current: Duration) -> Duration {
     current.saturating_mul(2).min(MAX_RECONNECT_DELAY)
@@ -29,7 +37,7 @@ pub fn spawn_service(
     platform: Platform,
     channel: String,
     stream_id: String,
-    tx: mpsc::UnboundedSender<AppEvent>,
+    tx: mpsc::Sender<AppEvent>,
     ctx: egui::Context,
     emotes: EmoteStore,
 ) -> watch::Sender<bool> {

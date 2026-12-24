@@ -22,6 +22,8 @@ use crate::window_opacity::set_window_opacity;
 
 const MAX_MESSAGES: usize = 1000;
 const MAX_EMOTE_CACHE: usize = 512;
+const EVENT_CHANNEL_CAPACITY: usize = 2048;
+const MAX_SAVED_STREAMS: usize = 32;
 
 #[derive(Clone, Copy)]
 struct ThemePalette {
@@ -158,10 +160,11 @@ pub struct MultiChatApp {
     presets: Vec<StreamPreset>,
     preset_name_input: String,
     settings: AppSettings,
-    rx: mpsc::UnboundedReceiver<AppEvent>,
-    tx: mpsc::UnboundedSender<AppEvent>,
+    rx: mpsc::Receiver<AppEvent>,
+    tx: mpsc::Sender<AppEvent>,
     emotes: EmoteStore,
-    emote_cache: HashMap<String, EmoteCacheEntry>,
+    emote_cache: HashMap<String, (EmoteCacheEntry, u64)>,
+    emote_cache_tick: u64,
     tts: TtsWorker,
     obs_overlay: Option<ObsOverlayHandle>,
     obs_error: Option<String>,
@@ -188,7 +191,7 @@ pub struct MultiChatApp {
 
 impl MultiChatApp {
     pub fn new(cc: &eframe::CreationContext<'_>, launch: LaunchOptions) -> Self {
-        let (tx, rx) = mpsc::unbounded_channel();
+        let (tx, rx) = mpsc::channel(EVENT_CHANNEL_CAPACITY);
         let mut persisted = if launch.demo_mode {
             PersistedState::default()
         } else {
@@ -225,6 +228,7 @@ impl MultiChatApp {
             tx,
             emotes,
             emote_cache: HashMap::new(),
+            emote_cache_tick: 0,
             tts,
             obs_overlay: None,
             obs_error: None,
@@ -626,12 +630,10 @@ impl MultiChatApp {
                     }
                 }
                 AppEvent::EmoteImageLoaded { url, frames } => {
-                    if self.emote_cache.len() >= MAX_EMOTE_CACHE {
-                        self.emote_cache
-                            .retain(|_, v| !matches!(v, EmoteCacheEntry::Failed));
-                        if self.emote_cache.len() >= MAX_EMOTE_CACHE {
-                            self.emote_cache.clear();
-                        }
+                    if !self.emote_cache.contains_key(&url)
+                        && self.emote_cache.len() >= MAX_EMOTE_CACHE
+                    {
+                        self.evict_one_emote_cache_entry();
                     }
                     let entry = match frames {
                         Some(frame_list) if !frame_list.is_empty() => {
@@ -654,9 +656,32 @@ impl MultiChatApp {
                         }
                         _ => EmoteCacheEntry::Failed,
                     };
-                    self.emote_cache.insert(url, entry);
+                    self.emote_cache_tick = self.emote_cache_tick.wrapping_add(1);
+                    self.emote_cache.insert(url, (entry, self.emote_cache_tick));
                 }
             }
+        }
+    }
+
+    fn evict_one_emote_cache_entry(&mut self) -> bool {
+        let victim = self
+            .emote_cache
+            .iter()
+            .filter(|(_, (entry, _))| matches!(entry, EmoteCacheEntry::Failed))
+            .min_by_key(|(_, (_, tick))| *tick)
+            .or_else(|| {
+                self.emote_cache
+                    .iter()
+                    .filter(|(_, (entry, _))| !matches!(entry, EmoteCacheEntry::Loading))
+                    .min_by_key(|(_, (_, tick))| *tick)
+            })
+            .map(|(k, _)| k.clone());
+
+        if let Some(key) = victim {
+            self.emote_cache.remove(&key);
+            true
+        } else {
+            false
         }
     }
 
@@ -1538,8 +1563,15 @@ impl eframe::App for MultiChatApp {
                                                         );
                                                     }
                                                     MessageToken::Emote(emote) => {
-                                                        match self.emote_cache.get(&emote.url) {
-                                                            Some(EmoteCacheEntry::Loaded(anim)) => {
+                                                        match self.emote_cache.get_mut(&emote.url) {
+                                                            Some((
+                                                                EmoteCacheEntry::Loaded(anim),
+                                                                tick,
+                                                            )) => {
+                                                                self.emote_cache_tick = self
+                                                                    .emote_cache_tick
+                                                                    .wrapping_add(1);
+                                                                *tick = self.emote_cache_tick;
                                                                 if anim.is_animated() {
                                                                     has_visible_animated_emote =
                                                                         true;
@@ -1556,14 +1588,14 @@ impl eframe::App for MultiChatApp {
                                                                 );
                                                                 resp.on_hover_text(&emote.name);
                                                             }
-                                                            Some(EmoteCacheEntry::Loading) => {
+                                                            Some((EmoteCacheEntry::Loading, _)) => {
                                                                 ui.label(
                                                                     RichText::new(&emote.name)
                                                                         .color(p.text_muted)
                                                                         .size(font_size),
                                                                 );
                                                             }
-                                                            Some(EmoteCacheEntry::Failed) => {
+                                                            Some((EmoteCacheEntry::Failed, _)) => {
                                                                 ui.label(
                                                                     RichText::new(&emote.name)
                                                                         .color(p.text_primary)
@@ -1603,8 +1635,16 @@ impl eframe::App for MultiChatApp {
 
                 for url in urls_to_fetch {
                     if !self.emote_cache.contains_key(&url) {
-                        self.emote_cache
-                            .insert(url.clone(), EmoteCacheEntry::Loading);
+                        if self.emote_cache.len() >= MAX_EMOTE_CACHE
+                            && !self.evict_one_emote_cache_entry()
+                        {
+                            break;
+                        }
+                        self.emote_cache_tick = self.emote_cache_tick.wrapping_add(1);
+                        self.emote_cache.insert(
+                            url.clone(),
+                            (EmoteCacheEntry::Loading, self.emote_cache_tick),
+                        );
                         spawn_emote_download(url, self.tx.clone(), ctx.clone());
                     }
                 }
@@ -2442,11 +2482,40 @@ fn config_path() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("multichat-viewer-rust").join("config.json"))
 }
 
+fn sanitize_loaded_state(mut state: PersistedState) -> PersistedState {
+    let s = &mut state.settings;
+    s.opacity = if s.opacity.is_finite() {
+        s.opacity.clamp(0.2, 1.0)
+    } else {
+        1.0
+    };
+    s.tts_rate = if s.tts_rate.is_finite() {
+        s.tts_rate.clamp(0.5, 2.0)
+    } else {
+        1.0
+    };
+    s.tts_volume = if s.tts_volume.is_finite() {
+        s.tts_volume.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    s.font_size = if s.font_size.is_finite() {
+        s.font_size.clamp(11.0, 24.0)
+    } else {
+        14.0
+    };
+    s.obs_overlay_port = s.obs_overlay_port.max(1024);
+    s.obs_overlay_fade_secs = s.obs_overlay_fade_secs.min(300);
+    s.obs_overlay_font_size = s.obs_overlay_font_size.clamp(12, 32);
+    state.saved_streams.truncate(MAX_SAVED_STREAMS);
+    state
+}
+
 fn load_state() -> PersistedState {
     if let Some(path) = config_path() {
         if let Ok(text) = fs::read_to_string(path) {
             if let Ok(state) = serde_json::from_str::<PersistedState>(&text) {
-                return state;
+                return sanitize_loaded_state(state);
             }
         }
     }
@@ -2459,7 +2528,11 @@ fn save_state(state: &PersistedState) {
             let _ = fs::create_dir_all(parent);
         }
         if let Ok(json) = serde_json::to_string_pretty(state) {
-            let _ = fs::write(path, json);
+            let tmp_path = path.with_extension("json.tmp");
+            if fs::write(&tmp_path, &json).is_ok() && fs::rename(&tmp_path, &path).is_err() {
+                let _ = fs::write(&path, &json);
+                let _ = fs::remove_file(&tmp_path);
+            }
         }
     }
 }

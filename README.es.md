@@ -22,7 +22,7 @@ Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los
 | Emotes 7TV / BTTV / FrankerFaceZ | Sí (globales + canal) | Globales | Globales + 7TV canal |
 | URLs y handles soportados | `twitch.tv/canal` | `watch?v=…`, `youtu.be/…`, `@canal/live` | `kick.com/canal` |
 | Donaciones / Subs / Membresías | Bits, Subs, Resubs, Regalos | Super Chats, Super Stickers, Membresías | Subs, Resubs, Subs regaladas |
-| Reconexión automática con backoff | Sí | Polling continuo | Sí |
+| Reconexión automática con backoff | Sí | Sí | Sí |
 
 ## Características principales
 

@@ -7,9 +7,21 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
-use crate::emotes::{is_allowed_emote_url, tokenize_text_with_emotes, EmoteStore};
+use crate::emotes::{
+    is_allowed_emote_url, read_response_bytes_limited, tokenize_text_with_emotes, EmoteStore,
+};
+use crate::services::{next_backoff, send_chat_message, sleep_or_cancel, INITIAL_RECONNECT_DELAY};
 use crate::types::{AppEvent, ChatMessage, EmoteData, MessageToken, Platform, StreamStatus};
 use crate::utils::hash_color;
+
+const MAX_YT_HTML_BYTES: usize = 16 * 1024 * 1024; // 16 MiB
+const MAX_YT_JSON_BYTES: usize = 4 * 1024 * 1024; // 4 MiB
+const MIN_YT_POLL_MS: u64 = 1000;
+const MAX_YT_POLL_MS: u64 = 60_000;
+
+fn clamp_yt_timeout_ms(raw: Option<u64>) -> u64 {
+    raw.unwrap_or(5000).clamp(MIN_YT_POLL_MS, MAX_YT_POLL_MS)
+}
 
 fn yt_headers() -> HeaderMap {
     let mut headers = HeaderMap::new();
@@ -28,17 +40,11 @@ fn yt_headers() -> HeaderMap {
 pub async fn run(
     target: String,
     stream_id: String,
-    tx: mpsc::UnboundedSender<AppEvent>,
+    tx: mpsc::Sender<AppEvent>,
     mut cancel_rx: watch::Receiver<bool>,
     ctx: egui::Context,
     emotes: EmoteStore,
 ) {
-    let _ = tx.send(AppEvent::Status {
-        stream_id: stream_id.clone(),
-        status: StreamStatus::Connecting,
-    });
-    ctx.request_repaint();
-
     let client = match reqwest::Client::builder()
         .default_headers(yt_headers())
         .connect_timeout(Duration::from_secs(5))
@@ -47,7 +53,7 @@ pub async fn run(
     {
         Ok(c) => c,
         Err(e) => {
-            let _ = tx.send(AppEvent::Status {
+            let _ = tx.try_send(AppEvent::Status {
                 stream_id,
                 status: StreamStatus::Error(e.to_string()),
             });
@@ -56,164 +62,240 @@ pub async fn run(
         }
     };
 
-    let video_id = if target.starts_with('@') {
-        match resolve_handle_live_video_id(&client, &target).await {
-            Ok(vid) => vid,
-            Err(e) => {
-                let _ = tx.send(AppEvent::Status {
-                    stream_id,
-                    status: StreamStatus::Error(e),
-                });
-                ctx.request_repaint();
-                return;
-            }
-        }
-    } else {
-        target
-    };
+    let mut backoff = INITIAL_RECONNECT_DELAY;
+    let mut fetched_oembed_for: Option<String> = None;
 
-    // Fetch channel name asynchronously via oEmbed
-    {
-        let client_clone = client.clone();
-        let vid = video_id.clone();
-        let sid = stream_id.clone();
-        let tx_clone = tx.clone();
-        let ctx_clone = ctx.clone();
-        tokio::spawn(async move {
-            let url = format!("https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={vid}&format=json");
-            if let Ok(resp) = client_clone.get(&url).send().await {
-                if let Ok(data) = resp.json::<Value>().await {
-                    if let Some(author) = data.get("author_name").and_then(|a| a.as_str()) {
-                        let _ = tx_clone.send(AppEvent::Metadata {
-                            stream_id: sid,
-                            channel_name: Some(author.to_string()),
-                            twitch_user_id: None,
+    while !*cancel_rx.borrow() {
+        let _ = tx.try_send(AppEvent::Status {
+            stream_id: stream_id.clone(),
+            status: StreamStatus::Connecting,
+        });
+        ctx.request_repaint();
+
+        let video_id = if target.starts_with('@') {
+            match resolve_handle_live_video_id(&client, &target).await {
+                Ok(vid) => vid,
+                Err(e) => {
+                    let _ = tx.try_send(AppEvent::Status {
+                        stream_id: stream_id.clone(),
+                        status: StreamStatus::Error(format!(
+                            "{e} (reintentando en {}s)",
+                            backoff.as_secs()
+                        )),
+                    });
+                    ctx.request_repaint();
+                    if sleep_or_cancel(backoff, &mut cancel_rx).await {
+                        break;
+                    }
+                    backoff = next_backoff(backoff);
+                    continue;
+                }
+            }
+        } else {
+            target.clone()
+        };
+
+        // Fetch channel name asynchronously via oEmbed (once per resolved video ID)
+        if fetched_oembed_for.as_deref() != Some(video_id.as_str()) {
+            fetched_oembed_for = Some(video_id.clone());
+            let client_clone = client.clone();
+            let vid = video_id.clone();
+            let sid = stream_id.clone();
+            let tx_clone = tx.clone();
+            let ctx_clone = ctx.clone();
+            tokio::spawn(async move {
+                let url = format!(
+                    "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={vid}&format=json"
+                );
+                if let Ok(resp) = client_clone.get(&url).send().await {
+                    if let Some(bytes) = read_response_bytes_limited(resp, MAX_YT_JSON_BYTES).await
+                    {
+                        if let Ok(data) = serde_json::from_slice::<Value>(&bytes) {
+                            if let Some(author) = data.get("author_name").and_then(|a| a.as_str()) {
+                                let _ = tx_clone.try_send(AppEvent::Metadata {
+                                    stream_id: sid,
+                                    channel_name: Some(author.to_string()),
+                                    twitch_user_id: None,
+                                });
+                                ctx_clone.request_repaint();
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        let page_url = format!("https://www.youtube.com/live_chat?v={video_id}");
+        let html = match client.get(&page_url).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                match read_response_bytes_limited(resp, MAX_YT_HTML_BYTES).await {
+                    Some(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+                    None => {
+                        let _ = tx.try_send(AppEvent::Status {
+                            stream_id: stream_id.clone(),
+                            status: StreamStatus::Error(format!(
+                                "Live chat response too large or failed (reintentando en {}s)",
+                                backoff.as_secs()
+                            )),
                         });
-                        ctx_clone.request_repaint();
+                        ctx.request_repaint();
+                        if sleep_or_cancel(backoff, &mut cancel_rx).await {
+                            break;
+                        }
+                        backoff = next_backoff(backoff);
+                        continue;
                     }
                 }
             }
-        });
-    }
-
-    let page_url = format!("https://www.youtube.com/live_chat?v={video_id}");
-    let html = match client.get(&page_url).send().await {
-        Ok(resp) if resp.status().is_success() => match resp.text().await {
-            Ok(t) => t,
-            Err(e) => {
-                let _ = tx.send(AppEvent::Status {
-                    stream_id,
-                    status: StreamStatus::Error(format!("Read error: {e}")),
+            Ok(resp) => {
+                let _ = tx.try_send(AppEvent::Status {
+                    stream_id: stream_id.clone(),
+                    status: StreamStatus::Error(format!(
+                        "HTTP {} (reintentando en {}s)",
+                        resp.status(),
+                        backoff.as_secs()
+                    )),
                 });
                 ctx.request_repaint();
-                return;
+                if sleep_or_cancel(backoff, &mut cancel_rx).await {
+                    break;
+                }
+                backoff = next_backoff(backoff);
+                continue;
             }
-        },
-        Ok(resp) => {
-            let _ = tx.send(AppEvent::Status {
-                stream_id,
-                status: StreamStatus::Error(format!("HTTP {}", resp.status())),
+            Err(e) => {
+                let _ = tx.try_send(AppEvent::Status {
+                    stream_id: stream_id.clone(),
+                    status: StreamStatus::Error(format!(
+                        "Request error (reintentando en {}s): {e}",
+                        backoff.as_secs()
+                    )),
+                });
+                ctx.request_repaint();
+                if sleep_or_cancel(backoff, &mut cancel_rx).await {
+                    break;
+                }
+                backoff = next_backoff(backoff);
+                continue;
+            }
+        };
+
+        let (mut continuation, api_key) = match extract_live_chat_data(&html) {
+            Ok(pair) => pair,
+            Err(e) => {
+                let _ = tx.try_send(AppEvent::Status {
+                    stream_id: stream_id.clone(),
+                    status: StreamStatus::Error(format!(
+                        "{e} (reintentando en {}s)",
+                        backoff.as_secs()
+                    )),
+                });
+                ctx.request_repaint();
+                if sleep_or_cancel(backoff, &mut cancel_rx).await {
+                    break;
+                }
+                backoff = next_backoff(backoff);
+                continue;
+            }
+        };
+
+        backoff = INITIAL_RECONNECT_DELAY;
+        let _ = tx.try_send(AppEvent::Status {
+            stream_id: stream_id.clone(),
+            status: StreamStatus::Connected,
+        });
+        ctx.request_repaint();
+
+        let api_url =
+            format!("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key={api_key}");
+        let channel_key = format!("youtube:{video_id}");
+
+        while let Some(cont_token) = continuation {
+            if *cancel_rx.borrow() {
+                break;
+            }
+
+            let body = json!({
+                "context": { "client": { "clientName": "WEB", "clientVersion": "2.20240101.00.00" } },
+                "continuation": cont_token
             });
-            ctx.request_repaint();
-            return;
+
+            let wait_ms = match client.post(&api_url).json(&body).send().await {
+                Ok(resp) if resp.status().is_success() => {
+                    let parsed_json = read_response_bytes_limited(resp, MAX_YT_JSON_BYTES)
+                        .await
+                        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+                    if let Some(data) = parsed_json {
+                        let actions = data
+                            .pointer("/continuationContents/liveChatContinuation/actions")
+                            .and_then(|a| a.as_array());
+                        if let Some(actions) = actions {
+                            let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
+                            for action in actions {
+                                if let Some(chat_msg) = parse_yt_action(action, &emote_map) {
+                                    send_chat_message(&tx, chat_msg);
+                                    ctx.request_repaint();
+                                }
+                            }
+                        }
+
+                        let cont = data
+                            .pointer("/continuationContents/liveChatContinuation/continuations/0");
+                        continuation = cont
+                            .and_then(|c| {
+                                c.pointer("/timedContinuationData/continuation")
+                                    .or_else(|| {
+                                        c.pointer("/invalidationContinuationData/continuation")
+                                    })
+                                    .or_else(|| c.pointer("/reloadContinuationData/continuation"))
+                            })
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string());
+
+                        let raw_timeout = cont
+                            .and_then(|c| {
+                                c.pointer("/timedContinuationData/timeoutMs").or_else(|| {
+                                    c.pointer("/invalidationContinuationData/timeoutMs")
+                                })
+                            })
+                            .and_then(|v| v.as_u64());
+                        clamp_yt_timeout_ms(raw_timeout)
+                    } else {
+                        continuation = Some(cont_token);
+                        10000
+                    }
+                }
+                _ => {
+                    continuation = Some(cont_token);
+                    10000
+                }
+            };
+
+            if sleep_or_cancel(Duration::from_millis(wait_ms), &mut cancel_rx).await {
+                break;
+            }
         }
-        Err(e) => {
-            let _ = tx.send(AppEvent::Status {
-                stream_id,
-                status: StreamStatus::Error(format!("Request error: {e}")),
-            });
-            ctx.request_repaint();
-            return;
-        }
-    };
 
-    let (mut continuation, api_key) = match extract_live_chat_data(&html) {
-        Ok(pair) => pair,
-        Err(e) => {
-            let _ = tx.send(AppEvent::Status {
-                stream_id,
-                status: StreamStatus::Error(e),
-            });
-            ctx.request_repaint();
-            return;
-        }
-    };
-
-    let _ = tx.send(AppEvent::Status {
-        stream_id: stream_id.clone(),
-        status: StreamStatus::Connected,
-    });
-    ctx.request_repaint();
-
-    let api_url =
-        format!("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key={api_key}");
-    let channel_key = format!("youtube:{video_id}");
-
-    while let Some(cont_token) = continuation {
         if *cancel_rx.borrow() {
             break;
         }
 
-        let body = json!({
-            "context": { "client": { "clientName": "WEB", "clientVersion": "2.20240101.00.00" } },
-            "continuation": cont_token
+        let _ = tx.try_send(AppEvent::Status {
+            stream_id: stream_id.clone(),
+            status: StreamStatus::Error(format!(
+                "Live chat session ended (reintentando en {}s)",
+                backoff.as_secs()
+            )),
         });
+        ctx.request_repaint();
 
-        let wait_ms = match client.post(&api_url).json(&body).send().await {
-            Ok(resp) if resp.status().is_success() => {
-                if let Ok(data) = resp.json::<Value>().await {
-                    let actions = data
-                        .pointer("/continuationContents/liveChatContinuation/actions")
-                        .and_then(|a| a.as_array());
-                    if let Some(actions) = actions {
-                        let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
-                        for action in actions {
-                            if let Some(chat_msg) = parse_yt_action(action, &emote_map) {
-                                let _ = tx.send(AppEvent::Message(chat_msg));
-                                ctx.request_repaint();
-                            }
-                        }
-                    }
-
-                    let cont =
-                        data.pointer("/continuationContents/liveChatContinuation/continuations/0");
-                    continuation = cont
-                        .and_then(|c| {
-                            c.pointer("/timedContinuationData/continuation")
-                                .or_else(|| c.pointer("/invalidationContinuationData/continuation"))
-                                .or_else(|| c.pointer("/reloadContinuationData/continuation"))
-                        })
-                        .and_then(|v| v.as_str())
-                        .map(|s| s.to_string());
-
-                    cont.and_then(|c| {
-                        c.pointer("/timedContinuationData/timeoutMs")
-                            .or_else(|| c.pointer("/invalidationContinuationData/timeoutMs"))
-                    })
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(5000)
-                } else {
-                    continuation = Some(cont_token);
-                    10000
-                }
-            }
-            _ => {
-                continuation = Some(cont_token);
-                10000
-            }
-        };
-
-        tokio::select! {
-            _ = cancel_rx.changed() => {
-                if *cancel_rx.borrow() {
-                    break;
-                }
-            }
-            _ = tokio::time::sleep(Duration::from_millis(wait_ms)) => {}
+        if sleep_or_cancel(backoff, &mut cancel_rx).await {
+            break;
         }
+        backoff = next_backoff(backoff);
     }
 
-    let _ = tx.send(AppEvent::Status {
+    let _ = tx.try_send(AppEvent::Status {
         stream_id,
         status: StreamStatus::Disconnected,
     });
@@ -242,10 +324,10 @@ async fn resolve_handle_live_video_id(
     if !resp.status().is_success() {
         return Err(format!("HTTP {} resolving {handle}", resp.status()));
     }
-    let html = resp
-        .text()
+    let bytes = read_response_bytes_limited(resp, MAX_YT_HTML_BYTES)
         .await
-        .map_err(|e| format!("Read error resolving {handle}: {e}"))?;
+        .ok_or_else(|| format!("Response too large or failed resolving {handle}"))?;
+    let html = String::from_utf8_lossy(&bytes);
     extract_live_video_id_from_html(&html).ok_or_else(|| format!("{handle} is not currently live"))
 }
 
@@ -673,5 +755,14 @@ mod tests {
         );
 
         assert!(extract_live_video_id_from_html("<html>no live stream</html>").is_none());
+    }
+
+    #[test]
+    fn clamps_youtube_poll_timeout_bounds() {
+        assert_eq!(clamp_yt_timeout_ms(Some(0)), MIN_YT_POLL_MS);
+        assert_eq!(clamp_yt_timeout_ms(Some(250)), MIN_YT_POLL_MS);
+        assert_eq!(clamp_yt_timeout_ms(Some(3500)), 3500);
+        assert_eq!(clamp_yt_timeout_ms(Some(999_999)), MAX_YT_POLL_MS);
+        assert_eq!(clamp_yt_timeout_ms(None), 5000);
     }
 }

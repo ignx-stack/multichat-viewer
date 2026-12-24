@@ -6,21 +6,25 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-use crate::emotes::{tokenize_message, EmoteStore};
-use crate::services::{next_backoff, sleep_or_cancel, INITIAL_RECONNECT_DELAY};
+use crate::emotes::{read_response_bytes_limited, tokenize_message, EmoteStore};
+use crate::services::{
+    next_backoff, send_chat_message, sleep_or_cancel, INITIAL_RECONNECT_DELAY, MAX_RECONNECT_DELAY,
+};
 use crate::types::{AppEvent, ChatMessage, EmoteData, Platform, ReplyTo, StreamStatus};
 use crate::utils::{ensure_readable_color, hash_color};
+
+const MAX_KICK_JSON_BYTES: usize = 2 * 1024 * 1024; // 2 MiB
 
 pub async fn run(
     channel_slug: String,
     stream_id: String,
-    tx: mpsc::UnboundedSender<AppEvent>,
+    tx: mpsc::Sender<AppEvent>,
     mut cancel_rx: watch::Receiver<bool>,
     ctx: egui::Context,
     emotes: EmoteStore,
 ) {
     if !is_valid_kick_slug(&channel_slug) {
-        let _ = tx.send(AppEvent::Status {
+        let _ = tx.try_send(AppEvent::Status {
             stream_id,
             status: StreamStatus::Error("Invalid Kick channel slug".to_string()),
         });
@@ -36,7 +40,7 @@ pub async fn run(
     let mut backoff = INITIAL_RECONNECT_DELAY;
 
     while !*cancel_rx.borrow() {
-        let _ = tx.send(AppEvent::Status {
+        let _ = tx.try_send(AppEvent::Status {
             stream_id: stream_id.clone(),
             status: StreamStatus::Connecting,
         });
@@ -50,7 +54,7 @@ pub async fn run(
                     info
                 }
                 Err(e) => {
-                    let _ = tx.send(AppEvent::Status {
+                    let _ = tx.try_send(AppEvent::Status {
                         stream_id: stream_id.clone(),
                         status: StreamStatus::Error(format!(
                             "{e} (retrying in {}s)",
@@ -84,7 +88,7 @@ pub async fn run(
         let ws_stream = match connect_async(url).await {
             Ok((s, _)) => s,
             Err(e) => {
-                let _ = tx.send(AppEvent::Status {
+                let _ = tx.try_send(AppEvent::Status {
                     stream_id: stream_id.clone(),
                     status: StreamStatus::Error(format!(
                         "WebSocket error (reintentando en {}s): {e}",
@@ -111,7 +115,7 @@ pub async fn run(
         });
 
         if let Err(e) = write.send(Message::Text(subscribe_msg.to_string())).await {
-            let _ = tx.send(AppEvent::Status {
+            let _ = tx.try_send(AppEvent::Status {
                 stream_id: stream_id.clone(),
                 status: StreamStatus::Error(format!(
                     "Subscribe error (reintentando en {}s): {e}",
@@ -144,7 +148,7 @@ pub async fn run(
                                 match event {
                                     "pusher_internal:subscription_succeeded" => {
                                         backoff = INITIAL_RECONNECT_DELAY;
-                                        let _ = tx.send(AppEvent::Status {
+                                        let _ = tx.try_send(AppEvent::Status {
                                             stream_id: stream_id.clone(),
                                             status: StreamStatus::Connected,
                                         });
@@ -158,7 +162,7 @@ pub async fn run(
                                         if let Some(d) = parse_pusher_data(&val) {
                                             let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
                                             if let Some(chat_msg) = parse_kick_message(&d, &emote_map) {
-                                                let _ = tx.send(AppEvent::Message(chat_msg));
+                                                send_chat_message(&tx, chat_msg);
                                                 ctx.request_repaint();
                                             }
                                         }
@@ -166,7 +170,7 @@ pub async fn run(
                                     "App\\Events\\SubscriptionEvent" => {
                                         if let Some(d) = parse_pusher_data(&val) {
                                             if let Some(chat_msg) = parse_kick_subscription(&d) {
-                                                let _ = tx.send(AppEvent::Message(chat_msg));
+                                                send_chat_message(&tx, chat_msg);
                                                 ctx.request_repaint();
                                             }
                                         }
@@ -174,7 +178,7 @@ pub async fn run(
                                     "App\\Events\\GiftedSubscriptionsEvent" => {
                                         if let Some(d) = parse_pusher_data(&val) {
                                             if let Some(chat_msg) = parse_kick_gifted_subscriptions(&d) {
-                                                let _ = tx.send(AppEvent::Message(chat_msg));
+                                                send_chat_message(&tx, chat_msg);
                                                 ctx.request_repaint();
                                             }
                                         }
@@ -204,8 +208,12 @@ pub async fn run(
             break;
         }
 
+        if backoff >= MAX_RECONNECT_DELAY {
+            cached_channel = None;
+        }
+
         if let Some(reason) = disconnect_reason {
-            let _ = tx.send(AppEvent::Status {
+            let _ = tx.try_send(AppEvent::Status {
                 stream_id: stream_id.clone(),
                 status: StreamStatus::Error(format!(
                     "{reason} (reintentando en {}s)",
@@ -221,7 +229,7 @@ pub async fn run(
         backoff = next_backoff(backoff);
     }
 
-    let _ = tx.send(AppEvent::Status {
+    let _ = tx.try_send(AppEvent::Status {
         stream_id,
         status: StreamStatus::Disconnected,
     });
@@ -257,8 +265,8 @@ async fn get_kick_channel_info(slug: &str) -> Result<KickChannelInfo, String> {
     for version in ["v2", "v1"] {
         let url = format!("https://kick.com/api/{version}/channels/{slug}");
         if let Ok(resp) = client.get(&url).send().await {
-            if resp.status().is_success() {
-                if let Ok(data) = resp.json::<Value>().await {
+            if let Some(bytes) = read_response_bytes_limited(resp, MAX_KICK_JSON_BYTES).await {
+                if let Ok(data) = serde_json::from_slice::<Value>(&bytes) {
                     if let Some(chatroom_id) = data
                         .get("chatroom")
                         .and_then(|c| c.get("id"))

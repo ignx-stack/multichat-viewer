@@ -113,6 +113,8 @@
 
   const feed = document.getElementById("feed");
   const MAX_ROWS = 35;
+  const ALLOWED_PLATFORMS = new Set(["twitch", "youtube", "kick"]);
+  const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
   function appendMessage(msg) {
     const row = document.createElement("div");
@@ -120,7 +122,8 @@
 
     if (showBadges) {
       const badge = document.createElement("span");
-      badge.className = "badge " + msg.platform;
+      const platformClass = ALLOWED_PLATFORMS.has(msg.platform) ? msg.platform : "";
+      badge.className = platformClass ? ("badge " + platformClass) : "badge";
       badge.textContent = msg.platform_label;
       row.appendChild(badge);
     }
@@ -146,7 +149,7 @@
 
     const author = document.createElement("span");
     author.className = "author";
-    author.style.color = msg.author_color || "#60a5fa";
+    author.style.color = HEX_COLOR_RE.test(msg.author_color || "") ? msg.author_color : "#60a5fa";
     author.textContent = msg.author_name;
     row.appendChild(author);
 
@@ -162,6 +165,7 @@
         if (tok.kind === "emote" && tok.url) {
           const img = document.createElement("img");
           img.className = "emote";
+          img.referrerPolicy = "no-referrer";
           img.src = tok.url;
           img.alt = tok.name || "";
           row.appendChild(img);

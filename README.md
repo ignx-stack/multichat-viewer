@@ -22,7 +22,7 @@ Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **
 | 7TV / BTTV / FrankerFaceZ emotes | Yes (global + channel) | Global | Global + 7TV channel |
 | Channel URL / handle support | `twitch.tv/channel` | `watch?v=…`, `youtu.be/…`, `@handle/live` | `kick.com/channel` |
 | Donations / Subs / Memberships | Bits, Subs, Resubs, Gifts | Super Chats, Super Stickers, Memberships | Subs, Resubs, Gifted Subs |
-| Auto-reconnect with backoff | Yes | Continuous polling | Yes |
+| Auto-reconnect with backoff | Yes | Yes | Yes |
 
 ## Highlights
 

@@ -2,6 +2,16 @@
 
 All notable changes to **MultiChat Viewer** are documented in this file.
 
+## [0.3.3] - 2026-12-25
+
+### Security
+- **Eliminated transitive `quick-xml 0.30.0` vulnerabilities** (`RUSTSEC-2026-0194`, `RUSTSEC-2026-0195`) and removed 59 unused transitive crates by disabling `eframe`'s unused `accesskit` feature (keeping native `default_fonts`, `glow`, `wayland`, `x11`).
+- **Migrated from unmaintained `chrono`** (`RUSTSEC-2026-0543`) to `jiff 1.1.1` (`ZonedDateTime`).
+
+### Changed
+- Replaced `rustsec/audit-check@v2` in CI with native `cargo-audit` (`taiki-e/install-action@cargo-audit`) running with read-only permissions.
+- Upgraded GitHub Actions (`checkout@v7`, `upload-artifact@v7`, `download-artifact@v8`, `action-gh-release@v3`) for Node.js 24 compatibility.
+
 ## [0.3.2] - 2026-12-24
 
 ### Security

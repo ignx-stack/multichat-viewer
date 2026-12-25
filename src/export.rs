@@ -1,4 +1,4 @@
-use chrono::Local;
+use jiff::ZonedDateTime;
 use serde::Serialize;
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -39,7 +39,7 @@ fn sanitize_log_line(s: &str) -> String {
 pub fn format_messages_txt(messages: &[ChatMessage]) -> String {
     let mut out = String::new();
     for msg in messages {
-        let ts = msg.timestamp.format("%Y-%m-%d %H:%M:%S");
+        let ts = msg.timestamp.strftime("%Y-%m-%d %H:%M:%S");
         let role = if msg.is_owner {
             " [HOST]"
         } else if msg.is_moderator {
@@ -74,7 +74,7 @@ pub fn format_messages_json(messages: &[ChatMessage]) -> Result<String, serde_js
     let records: Vec<ExportRecord<'_>> = messages
         .iter()
         .map(|m| ExportRecord {
-            timestamp: m.timestamp.to_rfc3339(),
+            timestamp: m.timestamp.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string(),
             platform: m.platform.as_str(),
             author: &m.author_name,
             is_owner: m.is_owner,
@@ -97,7 +97,7 @@ pub fn export_messages(messages: &[ChatMessage], format: ExportFormat) -> Result
         ExportFormat::Txt => "txt",
         ExportFormat::Json => "json",
     };
-    let stamp = Local::now().format("%Y%m%d-%H%M%S");
+    let stamp = ZonedDateTime::now().strftime("%Y%m%d-%H%M%S");
     let content = match format {
         ExportFormat::Txt => format_messages_txt(messages),
         ExportFormat::Json => format_messages_json(messages).map_err(|e| e.to_string())?,
@@ -139,7 +139,7 @@ mod tests {
                 is_moderator: true,
                 tokens: Vec::new(),
                 raw_text: "hello chat".into(),
-                timestamp: Local::now(),
+                timestamp: ZonedDateTime::now(),
                 is_donation: false,
                 donation_text: None,
                 reply_to: None,
@@ -152,7 +152,7 @@ mod tests {
                 is_moderator: false,
                 tokens: Vec::new(),
                 raw_text: "great stream".into(),
-                timestamp: Local::now(),
+                timestamp: ZonedDateTime::now(),
                 is_donation: true,
                 donation_text: Some("Super Chat $5.00".into()),
                 reply_to: None,
@@ -189,7 +189,7 @@ mod tests {
             is_moderator: false,
             tokens: Vec::new(),
             raw_text: "hello\n[2026-01-01 00:00:00] [TW] [HOST] Fake: spoofed".into(),
-            timestamp: Local::now(),
+            timestamp: ZonedDateTime::now(),
             is_donation: false,
             donation_text: None,
             reply_to: None,

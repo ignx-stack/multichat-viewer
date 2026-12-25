@@ -1,5 +1,5 @@
-use chrono::Local;
 use futures_util::{SinkExt, StreamExt};
+use jiff::ZonedDateTime;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -363,7 +363,7 @@ fn parse_kick_message(msg: &Value, emote_map: &HashMap<String, EmoteData>) -> Op
         is_moderator,
         tokens,
         raw_text: content,
-        timestamp: Local::now(),
+        timestamp: ZonedDateTime::now(),
         is_donation: false,
         donation_text: None,
         reply_to,
@@ -399,7 +399,7 @@ fn parse_kick_subscription(data: &Value) -> Option<ChatMessage> {
         is_moderator: false,
         tokens: Vec::new(),
         raw_text: String::new(),
-        timestamp: Local::now(),
+        timestamp: ZonedDateTime::now(),
         is_donation: true,
         donation_text: Some(donation_text),
         reply_to: None,
@@ -434,7 +434,7 @@ fn parse_kick_gifted_subscriptions(data: &Value) -> Option<ChatMessage> {
         is_moderator: false,
         tokens: Vec::new(),
         raw_text: String::new(),
-        timestamp: Local::now(),
+        timestamp: ZonedDateTime::now(),
         is_donation: true,
         donation_text: Some(donation_text),
         reply_to: None,

@@ -258,7 +258,7 @@ impl MultiChatApp {
     }
 
     fn load_demo_data(&mut self) {
-        use chrono::Local;
+        use jiff::ZonedDateTime;
 
         self.streams = vec![
             ConnectedStream {
@@ -284,7 +284,7 @@ impl MultiChatApp {
             },
         ];
 
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         let samples = vec![
             ChatMessage {
                 platform: Platform::Twitch,
@@ -296,7 +296,7 @@ impl MultiChatApp {
                     "Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
                 )],
                 raw_text: "Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
-                timestamp: now,
+                timestamp: now.clone(),
                 is_donation: false,
                 donation_text: None,
                 reply_to: None,
@@ -311,7 +311,7 @@ impl MultiChatApp {
                     "Se ve super fluido y el tema oscuro queda brutal!".into(),
                 )],
                 raw_text: "Se ve super fluido y el tema oscuro queda brutal!".into(),
-                timestamp: now,
+                timestamp: now.clone(),
                 is_donation: false,
                 donation_text: None,
                 reply_to: None,
@@ -326,7 +326,7 @@ impl MultiChatApp {
                     "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
                 )],
                 raw_text: "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
-                timestamp: now,
+                timestamp: now.clone(),
                 is_donation: false,
                 donation_text: None,
                 reply_to: Some(ReplyTo {
@@ -344,7 +344,7 @@ impl MultiChatApp {
                     "Toma un cafe para seguir programando en Rust!".into(),
                 )],
                 raw_text: "Toma un cafe para seguir programando en Rust!".into(),
-                timestamp: now,
+                timestamp: now.clone(),
                 is_donation: true,
                 donation_text: Some("Super Chat €5.00".into()),
                 reply_to: None,
@@ -359,7 +359,7 @@ impl MultiChatApp {
                     "Recuerden que el repo es open source y con licencia MIT".into(),
                 )],
                 raw_text: "Recuerden que el repo es open source y con licencia MIT".into(),
-                timestamp: now,
+                timestamp: now.clone(),
                 is_donation: false,
                 donation_text: None,
                 reply_to: None,
@@ -372,7 +372,7 @@ impl MultiChatApp {
                 is_moderator: false,
                 tokens: Vec::new(),
                 raw_text: String::new(),
-                timestamp: now,
+                timestamp: now.clone(),
                 is_donation: true,
                 donation_text: Some("ha regalado 5 suscripciones".into()),
                 reply_to: None,
@@ -387,7 +387,7 @@ impl MultiChatApp {
                     "Cuanta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
                 )],
                 raw_text: "Cuanta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
-                timestamp: now,
+                timestamp: now.clone(),
                 is_donation: false,
                 donation_text: None,
                 reply_to: None,
@@ -1480,7 +1480,7 @@ impl eframe::App for MultiChatApp {
                                         if self.settings.show_timestamps {
                                             ui.label(
                                                 RichText::new(
-                                                    msg.timestamp.format("%H:%M").to_string(),
+                                                    msg.timestamp.strftime("%H:%M").to_string(),
                                                 )
                                                 .color(p.text_muted)
                                                 .size((font_size - 2.5).max(10.0)),

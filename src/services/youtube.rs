@@ -1,4 +1,4 @@
-use chrono::Local;
+use jiff::ZonedDateTime;
 use regex::Regex;
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT_LANGUAGE, COOKIE, USER_AGENT};
 use serde_json::{json, Value};
@@ -504,7 +504,7 @@ fn parse_yt_message(item: &Value, emote_map: &HashMap<String, EmoteData>) -> Opt
         is_moderator,
         tokens,
         raw_text,
-        timestamp: Local::now(),
+        timestamp: ZonedDateTime::now(),
         is_donation: false,
         donation_text: None,
         reply_to: None,
@@ -545,7 +545,7 @@ fn parse_yt_paid_message(
         is_moderator,
         tokens,
         raw_text,
-        timestamp: Local::now(),
+        timestamp: ZonedDateTime::now(),
         is_donation: true,
         donation_text: Some(donation_text),
         reply_to: None,
@@ -588,7 +588,7 @@ fn parse_yt_paid_sticker(item: &Value) -> Option<ChatMessage> {
         is_moderator,
         tokens,
         raw_text: sticker_label,
-        timestamp: Local::now(),
+        timestamp: ZonedDateTime::now(),
         is_donation: true,
         donation_text: Some(donation_text),
         reply_to: None,
@@ -630,7 +630,7 @@ fn parse_yt_membership(
         is_moderator,
         tokens,
         raw_text,
-        timestamp: Local::now(),
+        timestamp: ZonedDateTime::now(),
         is_donation: true,
         donation_text: Some(header),
         reply_to: None,

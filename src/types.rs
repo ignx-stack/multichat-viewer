@@ -1,5 +1,5 @@
-use chrono::{DateTime, Local};
 use egui::ColorImage;
+use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -55,7 +55,7 @@ pub struct ChatMessage {
     pub is_moderator: bool,
     pub tokens: Vec<MessageToken>,
     pub raw_text: String,
-    pub timestamp: DateTime<Local>,
+    pub timestamp: ZonedDateTime,
     pub is_donation: bool,
     pub donation_text: Option<String>,
     pub reply_to: Option<ReplyTo>,

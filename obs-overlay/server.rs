@@ -1,4 +1,4 @@
-use chrono::Local;
+use jiff::ZonedDateTime;
 use serde::Serialize;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -121,7 +121,7 @@ impl ObsOverlayHandle {
                 "OBS Browser Source overlay connected and ready!".into(),
             )],
             raw_text: "OBS Browser Source overlay connected and ready!".into(),
-            timestamp: Local::now(),
+            timestamp: ZonedDateTime::now(),
             is_donation: true,
             donation_text: Some("Test Alert".into()),
             reply_to: None,
@@ -196,7 +196,7 @@ fn serialize_overlay_message(msg: &ChatMessage) -> Option<String> {
         is_moderator: msg.is_moderator,
         is_donation: msg.is_donation,
         donation_text: msg.donation_text.clone(),
-        timestamp: msg.timestamp.format("%H:%M").to_string(),
+        timestamp: msg.timestamp.strftime("%H:%M").to_string(),
         tokens,
         raw_text: msg.raw_text.clone(),
     };
@@ -424,7 +424,7 @@ mod tests {
                 }),
             ],
             raw_text: "Kappa BadEmote".into(),
-            timestamp: Local::now(),
+            timestamp: ZonedDateTime::now(),
             is_donation: true,
             donation_text: Some("500 bits".into()),
             reply_to: None,

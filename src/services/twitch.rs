@@ -1,5 +1,5 @@
-use chrono::Local;
 use futures_util::{SinkExt, StreamExt};
+use jiff::ZonedDateTime;
 use std::collections::HashMap;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
@@ -382,7 +382,7 @@ fn parse_irc_line(line: &str, emote_map: &HashMap<String, EmoteData>) -> Option<
         is_moderator,
         tokens,
         raw_text: text,
-        timestamp: Local::now(),
+        timestamp: ZonedDateTime::now(),
         is_donation,
         donation_text,
         reply_to,

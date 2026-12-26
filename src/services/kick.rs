@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
+use uuid::Uuid;
 
 use crate::emotes::{read_response_bytes_limited, tokenize_message, EmoteStore};
 use crate::services::{
@@ -14,15 +15,30 @@ use crate::types::{AppEvent, ChatMessage, EmoteData, Platform, ReplyTo, StreamSt
 use crate::utils::{ensure_readable_color, hash_color};
 
 const MAX_KICK_JSON_BYTES: usize = 2 * 1024 * 1024; // 2 MiB
+                                                    // Fallback public Pusher WebSocket URL if dynamic negotiation fails temporarily.
+const FALLBACK_KICK_PUSHER_URL: &str = "wss://ws-us2.pusher.com/app/34bf7a0ff419a2a775b9?protocol=7&client=js&version=8.4.0-rc2&flash=false";
+
+fn parse_kick_target(target: &str) -> (&str, Option<u64>) {
+    if let Some((slug, id_str)) = target.split_once('#') {
+        if let Ok(chatroom_id) = id_str.parse::<u64>() {
+            if chatroom_id > 0 {
+                return (slug, Some(chatroom_id));
+            }
+        }
+    }
+    (target, None)
+}
 
 pub async fn run(
-    channel_slug: String,
+    channel_target: String,
     stream_id: String,
     tx: mpsc::Sender<AppEvent>,
     mut cancel_rx: watch::Receiver<bool>,
     ctx: egui::Context,
     emotes: EmoteStore,
 ) {
+    let (slug_part, explicit_chatroom_id) = parse_kick_target(&channel_target);
+    let channel_slug = slug_part.to_string();
     if !is_valid_kick_slug(&channel_slug) {
         let _ = tx.try_send(AppEvent::Status {
             stream_id,
@@ -32,10 +48,14 @@ pub async fn run(
         return;
     }
 
-    // Public Pusher WebSocket app key used by Kick's public web client (not a private credential).
-    let url = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
     let channel_key = format!("kick:{channel_slug}");
-    let mut cached_channel: Option<KickChannelInfo> = None;
+    let mut cached_channel: Option<KickChannelInfo> =
+        explicit_chatroom_id.map(|chatroom_id| KickChannelInfo {
+            channel_id: chatroom_id,
+            chatroom_id,
+            user_id: None,
+        });
+    let mut cached_ws_url: Option<String> = None;
     let mut loaded_channel_emotes = false;
     let mut backoff = INITIAL_RECONNECT_DELAY;
 
@@ -54,12 +74,17 @@ pub async fn run(
                     info
                 }
                 Err(e) => {
+                    let hint = if e.contains("403") {
+                        format!(
+                            "{e} — tip: kick.com/{channel_slug}#<chatroom_id> (retrying in {}s)",
+                            backoff.as_secs()
+                        )
+                    } else {
+                        format!("{e} (retrying in {}s)", backoff.as_secs())
+                    };
                     let _ = tx.try_send(AppEvent::Status {
                         stream_id: stream_id.clone(),
-                        status: StreamStatus::Error(format!(
-                            "{e} (retrying in {}s)",
-                            backoff.as_secs()
-                        )),
+                        status: StreamStatus::Error(hint),
                     });
                     ctx.request_repaint();
                     if sleep_or_cancel(backoff, &mut cancel_rx).await {
@@ -85,7 +110,22 @@ pub async fn run(
         }
         let chatroom_id = channel_info.chatroom_id;
 
-        let ws_stream = match connect_async(url).await {
+        let ws_url = match cached_ws_url.clone() {
+            Some(url) => url,
+            None => match negotiate_kick_pusher_url(channel_info.channel_id).await {
+                Ok(url) => {
+                    cached_ws_url = Some(url.clone());
+                    url
+                }
+                Err(_) => {
+                    let fallback = FALLBACK_KICK_PUSHER_URL.to_string();
+                    cached_ws_url = Some(fallback.clone());
+                    fallback
+                }
+            },
+        };
+
+        let ws_stream = match connect_async(&ws_url).await {
             Ok((s, _)) => s,
             Err(e) => {
                 let _ = tx.try_send(AppEvent::Status {
@@ -158,6 +198,18 @@ pub async fn run(
                                         let pong = json!({ "event": "pusher:pong", "data": {} });
                                         let _ = write.send(Message::Text(pong.to_string())).await;
                                     }
+                                    "pusher:error" => {
+                                        cached_ws_url = None;
+                                        let msg_err = parse_pusher_data(&val)
+                                            .and_then(|d| {
+                                                d.get("message")
+                                                    .and_then(|m| m.as_str())
+                                                    .map(|s| s.to_string())
+                                            })
+                                            .unwrap_or_else(|| "Pusher error".to_string());
+                                        disconnect_reason = Some(msg_err);
+                                        break;
+                                    }
                                     "App\\Events\\ChatMessageEvent" => {
                                         if let Some(d) = parse_pusher_data(&val) {
                                             let emote_map = emotes.get_emotes_for_channel(&channel_key).await;
@@ -209,7 +261,10 @@ pub async fn run(
         }
 
         if backoff >= MAX_RECONNECT_DELAY {
-            cached_channel = None;
+            if explicit_chatroom_id.is_none() {
+                cached_channel = None;
+            }
+            cached_ws_url = None;
         }
 
         if let Some(reason) = disconnect_reason {
@@ -246,8 +301,80 @@ fn is_valid_kick_slug(slug: &str) -> bool {
 
 #[derive(Debug, Clone, Copy)]
 struct KickChannelInfo {
+    channel_id: u64,
     chatroom_id: u64,
     user_id: Option<u64>,
+}
+
+fn kick_http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+fn is_safe_pusher_cluster(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn is_safe_pusher_key(s: &str) -> bool {
+    (8..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+fn parse_pusher_connection_url(data: &Value) -> Option<String> {
+    let connections = data.pointer("/data/connections")?.as_array()?;
+    for conn in connections {
+        if conn.get("provider").and_then(|p| p.as_str()) != Some("pusher") {
+            continue;
+        }
+        let creds = conn.get("credentials")?;
+        let app_key = creds.get("app_key").and_then(|k| k.as_str())?;
+        let cluster = creds.get("cluster").and_then(|c| c.as_str())?;
+        if is_safe_pusher_key(app_key) && is_safe_pusher_cluster(cluster) {
+            return Some(format!(
+                "wss://ws-{cluster}.pusher.com/app/{app_key}?protocol=7&client=js&version=8.4.0-rc2&flash=false"
+            ));
+        }
+    }
+    None
+}
+
+async fn negotiate_kick_pusher_url(channel_id: u64) -> Result<String, String> {
+    let client = kick_http_client()?;
+    let url = format!("https://web.kick.com/api/v1/realtime/channels/{channel_id}/chat/connection");
+    let body = json!({
+        "client": {
+            "id": Uuid::new_v4().to_string(),
+            "type": "web"
+        },
+        "capabilities": {
+            "accepted_providers": [
+                { "provider": "pusher" }
+            ]
+        }
+    });
+
+    let resp = client
+        .post(&url)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Kick realtime negotiation error: {e}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(format!("Kick realtime negotiation HTTP {status}"));
+    }
+    let bytes = read_response_bytes_limited(resp, MAX_KICK_JSON_BYTES)
+        .await
+        .ok_or_else(|| "Kick realtime response too large".to_string())?;
+    let data: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| "Invalid JSON from Kick realtime endpoint".to_string())?;
+    parse_pusher_connection_url(&data).ok_or_else(|| {
+        "Kick realtime response did not provide valid Pusher credentials".to_string()
+    })
 }
 
 async fn get_kick_channel_info(slug: &str) -> Result<KickChannelInfo, String> {
@@ -255,38 +382,54 @@ async fn get_kick_channel_info(slug: &str) -> Result<KickChannelInfo, String> {
         return Err("Invalid Kick channel slug".to_string());
     }
 
-    let client = reqwest::Client::builder()
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = kick_http_client()?;
 
+    let mut last_err = format!("Could not get chatroom ID for {slug}");
     for version in ["v2", "v1"] {
         let url = format!("https://kick.com/api/{version}/channels/{slug}");
-        if let Ok(resp) = client.get(&url).send().await {
-            if let Some(bytes) = read_response_bytes_limited(resp, MAX_KICK_JSON_BYTES).await {
-                if let Ok(data) = serde_json::from_slice::<Value>(&bytes) {
-                    if let Some(chatroom_id) = data
-                        .get("chatroom")
-                        .and_then(|c| c.get("id"))
-                        .and_then(|i| i.as_u64())
-                        .or_else(|| data.get("chatroom_id").and_then(|i| i.as_u64()))
-                    {
-                        let user_id = data
-                            .get("user_id")
+        match client
+            .get(&url)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+        {
+            Ok(resp) => {
+                let status = resp.status();
+                if !status.is_success() {
+                    last_err = format!("Kick API {version} HTTP {status} for {slug}");
+                    continue;
+                }
+                if let Some(bytes) = read_response_bytes_limited(resp, MAX_KICK_JSON_BYTES).await {
+                    if let Ok(data) = serde_json::from_slice::<Value>(&bytes) {
+                        if let Some(chatroom_id) = data
+                            .get("chatroom")
+                            .and_then(|c| c.get("id"))
                             .and_then(|i| i.as_u64())
-                            .or_else(|| data.pointer("/user/id").and_then(|i| i.as_u64()));
-                        return Ok(KickChannelInfo {
-                            chatroom_id,
-                            user_id,
-                        });
+                            .or_else(|| data.get("chatroom_id").and_then(|i| i.as_u64()))
+                        {
+                            let channel_id = data
+                                .get("id")
+                                .and_then(|i| i.as_u64())
+                                .unwrap_or(chatroom_id);
+                            let user_id = data
+                                .get("user_id")
+                                .and_then(|i| i.as_u64())
+                                .or_else(|| data.pointer("/user/id").and_then(|i| i.as_u64()));
+                            return Ok(KickChannelInfo {
+                                channel_id,
+                                chatroom_id,
+                                user_id,
+                            });
+                        }
                     }
                 }
             }
+            Err(e) => {
+                last_err = format!("Kick API {version} request error: {e}");
+            }
         }
     }
-    Err(format!("Could not get chatroom ID for {slug}"))
+    Err(last_err)
 }
 
 fn parse_kick_message(msg: &Value, emote_map: &HashMap<String, EmoteData>) -> Option<ChatMessage> {
@@ -508,5 +651,40 @@ mod tests {
             gift5.donation_text.as_deref(),
             Some("ha regalado 5 suscripciones")
         );
+    }
+
+    #[test]
+    fn parses_negotiated_pusher_credentials_safely() {
+        let ok = json!({
+            "data": {
+                "connections": [{
+                    "provider": "pusher",
+                    "credentials": {
+                        "app_key": "34bf7a0ff419a2a775b9",
+                        "cluster": "us2"
+                    }
+                }]
+            }
+        });
+        assert_eq!(
+            parse_pusher_connection_url(&ok).as_deref(),
+            Some("wss://ws-us2.pusher.com/app/34bf7a0ff419a2a775b9?protocol=7&client=js&version=8.4.0-rc2&flash=false")
+        );
+
+        let evil = json!({
+            "data": {
+                "connections": [{
+                    "provider": "pusher",
+                    "credentials": {
+                        "app_key": "34bf7a0ff419a2a775b9",
+                        "cluster": "evil.example#"
+                    }
+                }]
+            }
+        });
+        assert!(parse_pusher_connection_url(&evil).is_none());
+        assert_eq!(parse_kick_target("kodd#4918022"), ("kodd", Some(4918022)));
+        assert_eq!(parse_kick_target("kodd"), ("kodd", None));
+        assert_eq!(parse_kick_target("kodd#0"), ("kodd#0", None));
     }
 }

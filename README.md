@@ -20,7 +20,7 @@ Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **
 | Native emotes & custom emojis | Yes | Yes | Yes |
 | Animated GIF & WebP emotes | Yes | Yes | Yes |
 | 7TV / BTTV / FrankerFaceZ emotes | Yes (global + channel) | Global | Global + 7TV channel |
-| Channel URL / handle support | `twitch.tv/channel` | `watch?v=…`, `youtu.be/…`, `@handle/live` | `kick.com/channel` |
+| Channel URL / handle support | `twitch.tv/channel` | `watch?v=…`, `youtu.be/…`, `@handle/live` | `kick.com/channel` (`#chatroom_id` optional) |
 | Donations / Subs / Memberships | Bits, Subs, Resubs, Gifts | Super Chats, Super Stickers, Memberships | Subs, Resubs, Gifted Subs |
 | Auto-reconnect with backoff | Yes | Yes | Yes |
 

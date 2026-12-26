@@ -11,86 +11,115 @@
     height: 100%;
     background: transparent;
     overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #f5f3ff;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #f3f4f6;
+    -webkit-font-smoothing: antialiased;
   }
   #feed {
     position: absolute;
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
   .row {
-    background: rgba(21, 18, 38, 0.84);
-    border: 1px solid rgba(124, 58, 237, 0.35);
-    border-radius: 10px;
-    padding: 7px 11px;
-    line-height: 1.38;
+    background: rgba(15, 17, 23, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-left: 3px solid rgba(139, 92, 246, 0.75);
+    border-radius: 8px;
+    padding: 8px 12px;
+    line-height: 1.4;
     font-size: var(--chat-font-size, 16px);
     word-wrap: break-word;
-    animation: fadeIn 0.18s ease-out;
-    transition: opacity 0.4s ease;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+    animation: slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 0.38s ease, transform 0.38s ease;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
   }
+  .row.platform-twitch { border-left-color: #9146ff; }
+  .row.platform-youtube { border-left-color: #ef4444; }
+  .row.platform-kick { border-left-color: #53fc18; }
   body.theme-minimal .row {
     background: transparent;
     border: none;
+    border-left: none;
     border-radius: 0;
     padding: 2px 4px;
     text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.85);
   }
   body.theme-compact #feed { gap: 3px; }
   body.theme-compact .row {
-    padding: 4px 8px;
+    padding: 4px 9px;
     border-radius: 6px;
     line-height: 1.25;
   }
-  .row.fading { opacity: 0; }
+  .row.fading {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
   .row.donation {
-    background: rgba(202, 138, 4, 0.32);
-    border-color: rgba(251, 191, 36, 0.85);
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(245, 158, 11, 0.35);
+    border-left: 3px solid #f59e0b;
   }
   body.theme-minimal .row.donation {
-    background: rgba(202, 138, 4, 0.25);
-    border-left: 3px solid #fbbf24;
-    padding-left: 8px;
+    background: rgba(245, 158, 11, 0.16);
+    border-left: 3px solid #f59e0b;
+    border-radius: 4px;
+    padding: 4px 8px;
   }
   .ts {
-    color: rgba(245, 243, 255, 0.65);
-    font-size: 0.78em;
-    margin-right: 6px;
+    color: rgba(229, 231, 235, 0.58);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.74em;
+    margin-right: 7px;
   }
   .badge {
     display: inline-block;
-    font-size: 11px;
+    font-size: 0.68em;
     font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 5px;
+    letter-spacing: 0.03em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    margin-right: 6px;
+    vertical-align: middle;
+    border: 1px solid transparent;
+  }
+  .badge.twitch { background: rgba(145, 70, 255, 0.22); border-color: rgba(145, 70, 255, 0.55); color: #c4b5fd; }
+  .badge.youtube { background: rgba(239, 68, 68, 0.22); border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
+  .badge.kick { background: rgba(83, 252, 24, 0.18); border-color: rgba(83, 252, 24, 0.5); color: #86efac; }
+  .role {
+    display: inline-block;
+    font-size: 0.66em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 1px 5px;
+    border-radius: 4px;
     margin-right: 6px;
     vertical-align: middle;
   }
-  .badge.twitch { background: #9146ff; color: #fff; }
-  .badge.youtube { background: #ff0000; color: #fff; }
-  .badge.kick { background: #53fc18; color: #000; }
-  .role {
-    font-size: 11px;
-    font-weight: 700;
-    margin-right: 5px;
+  .role.host { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+  .role.mod { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+  .author { font-weight: 700; margin-right: 7px; }
+  .donation-note {
+    display: inline-block;
+    background: rgba(245, 158, 11, 0.22);
+    color: #fbbf24;
+    font-size: 0.82em;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 5px;
+    margin-right: 7px;
+    vertical-align: baseline;
   }
-  .role.host { color: #fbbf24; }
-  .role.mod { color: #22c55e; }
-  .author { font-weight: 700; margin-right: 6px; }
-  .donation-note { color: #fbbf24; font-style: italic; margin-right: 6px; }
   .emote {
     height: 1.45em;
     width: auto;
     vertical-align: middle;
     margin: 0 2px;
   }
-  @keyframes fadeIn {
+  @keyframes slideIn {
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
   }
@@ -118,11 +147,13 @@
 
   function appendMessage(msg) {
     const row = document.createElement("div");
-    row.className = msg.is_donation ? "row donation" : "row";
+    const platformClass = ALLOWED_PLATFORMS.has(msg.platform) ? msg.platform : "";
+    row.className = "row"
+      + (platformClass ? (" platform-" + platformClass) : "")
+      + (msg.is_donation ? " donation" : "");
 
     if (showBadges) {
       const badge = document.createElement("span");
-      const platformClass = ALLOWED_PLATFORMS.has(msg.platform) ? msg.platform : "";
       badge.className = platformClass ? ("badge " + platformClass) : "badge";
       badge.textContent = msg.platform_label;
       row.appendChild(badge);
@@ -138,12 +169,12 @@
     if (msg.is_owner) {
       const role = document.createElement("span");
       role.className = "role host";
-      role.textContent = "[HOST]";
+      role.textContent = "HOST";
       row.appendChild(role);
     } else if (msg.is_moderator) {
       const role = document.createElement("span");
       role.className = "role mod";
-      role.textContent = "[MOD]";
+      role.textContent = "MOD";
       row.appendChild(role);
     }
 
@@ -156,7 +187,7 @@
     if (msg.donation_text) {
       const note = document.createElement("span");
       note.className = "donation-note";
-      note.textContent = "(" + msg.donation_text + ")";
+      note.textContent = msg.donation_text;
       row.appendChild(note);
     }
 

@@ -4,8 +4,8 @@ use regex::Regex;
 use std::sync::OnceLock;
 
 const CHAT_COLORS: &[&str] = &[
-    "#FF0000", "#0000FF", "#008000", "#B22222", "#FF7F50", "#9ACD32", "#FF4500", "#2E8B57",
-    "#DAA520", "#D2691E", "#5F9EA0", "#1E90FF", "#FF69B4", "#8A2BE2", "#00FF7F",
+    "#F87171", "#60A5FA", "#4ADE80", "#FB7185", "#FB923C", "#A3E635", "#F97316", "#34D399",
+    "#FACC15", "#F59E0B", "#38BDF8", "#818CF8", "#F472B6", "#C084FC", "#2DD4BF",
 ];
 
 pub fn hash_color(name: &str) -> String {
@@ -53,6 +53,75 @@ pub fn parse_hex_color(hex: &str) -> Color32 {
         }
     }
     Color32::from_rgb(0x60, 0xA5, 0xFA)
+}
+
+/// Parses an author hex color and lifts overly dark tones for dark-background readability.
+pub fn readable_author_color(hex: &str) -> Color32 {
+    let c = parse_hex_color(hex);
+    let luma = 0.2126 * (c.r() as f32) + 0.7152 * (c.g() as f32) + 0.0722 * (c.b() as f32);
+    const MIN_LUMA: f32 = 128.0;
+    if luma >= MIN_LUMA {
+        return c;
+    }
+    let blend = ((MIN_LUMA - luma) / (255.0 - luma)).clamp(0.0, 0.72);
+    let lift = |ch: u8| -> u8 { (ch as f32 + (255.0 - ch as f32) * blend).round() as u8 };
+    Color32::from_rgb(lift(c.r()), lift(c.g()), lift(c.b()))
+}
+
+const MAX_PASTE_BYTES: usize = 2 * 1024 * 1024;
+
+/// Extracts a Kick `chatroom_id` from either a numeric string or pasted JSON
+/// copied from `https://kick.com/api/v2/channels/<slug>`.
+pub fn extract_kick_chatroom_from_paste(input: &str) -> Option<u64> {
+    if input.len() > MAX_PASTE_BYTES {
+        return None;
+    }
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(id) = trimmed.parse::<u64>() {
+        return (id > 0).then_some(id);
+    }
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+        if let Some(id) = val
+            .pointer("/chatroom/id")
+            .and_then(|v| v.as_u64())
+            .or_else(|| val.get("chatroom_id").and_then(|v| v.as_u64()))
+        {
+            if id > 0 {
+                return Some(id);
+            }
+        }
+    }
+    static JSON_CHATROOM_RE: OnceLock<Regex> = OnceLock::new();
+    let json_re = JSON_CHATROOM_RE
+        .get_or_init(|| Regex::new(r#""chatroom"\s*:\s*\{[^{}]*"id"\s*:\s*(\d{1,12})"#).unwrap());
+    if let Some(caps) = json_re.captures(trimmed) {
+        if let Ok(id) = caps[1].parse::<u64>() {
+            if id > 0 {
+                return Some(id);
+            }
+        }
+    }
+    // Firefox / browser JSON viewer tree copy (keys without quotes/braces, e.g. "chatroom\nid\t12345")
+    static TREE_CHATROOM_RE: OnceLock<Regex> = OnceLock::new();
+    let tree_re = TREE_CHATROOM_RE.get_or_init(|| {
+        Regex::new(r"(?im)(?:^|\s)chatroom\s*[:\{\r\n]\s*id[\s:]+(\d{1,12})\b").unwrap()
+    });
+    if let Some(caps) = tree_re.captures(trimmed) {
+        if let Ok(id) = caps[1].parse::<u64>() {
+            if id > 0 {
+                return Some(id);
+            }
+        }
+    }
+    static FLAT_CHATROOM_RE: OnceLock<Regex> = OnceLock::new();
+    let flat_re = FLAT_CHATROOM_RE
+        .get_or_init(|| Regex::new(r#"(?i)"?chatroom_id"?[\s:]+(\d{1,12})\b"#).unwrap());
+    let caps = flat_re.captures(trimmed)?;
+    let id = caps[1].parse::<u64>().ok()?;
+    (id > 0).then_some(id)
 }
 
 #[derive(Debug, Clone)]
@@ -171,11 +240,18 @@ fn extract_kick_channel(input: &str) -> Option<String> {
 
     let trimmed = input.trim();
     let url_re = URL_RE.get_or_init(|| {
-        Regex::new(r"(?i)^(?:https?://)?(?:www\.)?kick\.com/([a-zA-Z0-9_-]{1,64})(?:/|$|\?)")
-            .unwrap()
+        Regex::new(
+            r"(?i)^(?:https?://)?(?:www\.)?kick\.com/([a-zA-Z0-9_-]{1,64})(?:/?(?:#(\d{1,12})|\?(?:[^#\s]*&)?chatroom=(\d{1,12})(?:&[^#\s]*)?)|/|$|\?)",
+        )
+        .unwrap()
     });
     let caps = url_re.captures(trimmed)?;
-    Some(caps[1].to_lowercase())
+    let slug = caps[1].to_lowercase();
+    if let Some(chatroom) = caps.get(2).or_else(|| caps.get(3)) {
+        Some(format!("{slug}#{}", chatroom.as_str()))
+    } else {
+        Some(slug)
+    }
 }
 
 #[cfg(test)]
@@ -212,6 +288,14 @@ mod tests {
         assert_eq!(kick.platform, Platform::Kick);
         assert_eq!(kick.channel, "xqc");
 
+        let kick_hash = parse_stream_url("https://kick.com/kodd#4918022").unwrap();
+        assert_eq!(kick_hash.platform, Platform::Kick);
+        assert_eq!(kick_hash.channel, "kodd#4918022");
+
+        let kick_query = parse_stream_url("https://kick.com/kodd?chatroom=4918022").unwrap();
+        assert_eq!(kick_query.platform, Platform::Kick);
+        assert_eq!(kick_query.channel, "kodd#4918022");
+
         assert!(parse_stream_url("https://twitch.tv/directory").is_none());
         assert!(parse_stream_url("not a valid url!").is_none());
     }
@@ -231,6 +315,37 @@ mod tests {
             hash_color("Alice")
         );
         assert_eq!(ensure_readable_color(Some(" #aabbcc "), "Alice"), "#AABBCC");
+        let lifted = readable_author_color("#0000FF");
+        let luma =
+            0.2126 * lifted.r() as f32 + 0.7152 * lifted.g() as f32 + 0.0722 * lifted.b() as f32;
+        assert!(luma >= 125.0, "expected readable luma, got {luma}");
         assert!(parse_stream_url("https://evil.example/?q=youtu.be/dQw4w9WgXcQ").is_none());
+    }
+
+    #[test]
+    fn extracts_kick_chatroom_id_from_paste() {
+        assert_eq!(extract_kick_chatroom_from_paste("4918022"), Some(4918022));
+        assert_eq!(
+            extract_kick_chatroom_from_paste(
+                r#"{"id":4937119,"slug":"kodd","chatroom":{"id":4918022,"chatable_id":4937119}}"#
+            ),
+            Some(4918022)
+        );
+        assert_eq!(
+            extract_kick_chatroom_from_paste(r#"partial "chatroom": { "id": 12345 }"#),
+            Some(12345)
+        );
+        assert_eq!(
+            extract_kick_chatroom_from_paste(
+                "livestream\nid 145797049\nchannel_id 1888230\nchatroom\nid 1862583\nchatable_type \"App\\\\Models\\\\Channel\""
+            ),
+            Some(1862583)
+        );
+        assert_eq!(
+            extract_kick_chatroom_from_paste("chatroom_id\t4918022"),
+            Some(4918022)
+        );
+        assert_eq!(extract_kick_chatroom_from_paste("0"), None);
+        assert_eq!(extract_kick_chatroom_from_paste("no id here"), None);
     }
 }

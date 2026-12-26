@@ -2,6 +2,18 @@
 
 All notable changes to **MultiChat Viewer** are documented in this file.
 
+## [0.3.4] - 2026-12-26
+
+### Added
+- **Studio UI & OBS Overlay redesign**: Layered obsidian palettes across all 4 themes, left-accent sidebar navigation, clean alternating chat feed rows with 3px left accent bars for donations/highlights, vector reply bars, contextual chat-only bottom bar, refined Statistics KPI cards with proportional Top 5 bars, and matching glassmorphic OBS overlay cards with per-platform left stripes.
+- **1-click Kick channel helper**: When Kick's web API returns `HTTP 403`, a **Connect / Resolver** modal opens the channel endpoint in the user's browser and auto-extracts the `chatroom_id` from pasted raw JSON, Firefox/Edge JSON viewer tree output, or numeric IDs (`kick.com/<channel>#<chatroom_id>` and `?chatroom=<id>`).
+- **Dynamic Kick Pusher negotiation**: Replaced Kick's revoked static Pusher key with dynamic negotiation via `web.kick.com/api/v1/realtime/channels/{id}/chat/connection` plus `pusher:error` handling and strict credential validation.
+
+### Fixed
+- **Dark-mode username contrast**: Added `readable_author_color` luma lifting and a higher-contrast fallback color palette so dark Twitch/Kick author colors remain legible on dark surfaces.
+- **Modal & narrow-window ergonomics**: Added dark modal backdrop scrims, custom studio modal headers, bounded scroll areas for large pastes, fixed double-active sidebar state, and hid redundant header counters below `560px` width to prevent header overlap.
+- Updated `README` screenshots (`assets/screenshot.png`, `assets/screenshot-stats.png`) and `.gitignore` (`.agents/`).
+
 ## [0.3.3] - 2026-12-25
 
 ### Security

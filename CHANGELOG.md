@@ -2,6 +2,19 @@
 
 All notable changes to **MultiChat Viewer** are documented in this file.
 
+## [0.4.0] - 2026-12-28
+
+### Added
+- **Multi-style UI engine (`src/theme.rs`)**: Added **Frutiger Aero** (luminous cerulean sky, aqua-mint waves, translucent bubbles, frosted glass cards, glossy Aqua gel buttons, and gem platform badges), **Aqua Night** (dark glossy Frutiger Aero variant), and **Frosted Aurora** (dark glassmorphism), while preserving all 4 classic studio themes (`Neon Violet`, `Midnight Slate`, `Cyber Emerald`, `High Contrast`).
+- **Frutiger Aero OBS Overlay**: Added `?theme=frutiger_aero` (`ObsOverlayTheme::FrutigerAero`) with translucent frosted cards, glossy top sheen, and automatic light-background username contrast adjustment.
+- **Visual design-style selector & tabbed Settings**: Split Settings into 4 tabs (**Appearance**, **Chat**, **Voice (TTS)**, **OBS Overlay**) with miniature theme preview cards, plus a 1-click theme cycle pill in the sidebar and `--theme <name>` CLI flag.
+- **Collapsible sidebar**: Added a manual collapse/expand toggle and automatic compact icon sidebar below `760px` width, with vector-painted navigation and send icons.
+
+### Changed
+- **Adaptive username & donation contrast**: Replaced dark-only luminance lifting with `readable_author_color_for_bg(hex, light_bg)` so bright author colors remain legible on light Frutiger Aero surfaces, and redesigned donation badges for crisp contrast across all themes.
+- **Header & chat ergonomics**: Made header platform counters (`TW` / `YT` / `K`) clickable filter shortcuts, hid redundant channel chips on the Statistics tab, added an active search-filter clear chip, improved reply indentation, and updated Spanish UI/docs terminology to **Castellano**.
+- **Localized demo & README screenshots**: Localized `--demo` messages for English and Castellano and added dedicated screenshots for both `README.md` and `README.es.md`.
+
 ## [0.3.4] - 2026-12-26
 
 ### Added

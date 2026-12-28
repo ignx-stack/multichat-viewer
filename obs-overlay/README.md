@@ -1,6 +1,6 @@
 # MultiChat OBS Browser Source Overlay
 
-English | [Español](README.es.md) | [← Main Project](../README.md)
+English | [Castellano](README.es.md) | [← Main Project](../README.md)
 
 Self-contained local **OBS Studio Browser Source** overlay built directly into MultiChat Viewer. It streams unified live chat from **Twitch**, **YouTube Live**, and **Kick** (including platform badges, `[HOST]`/`[MOD]` tags, colors, animated emotes, and Super Chats/Subs) with a transparent background—no external cloud services or accounts required.
 
@@ -18,7 +18,7 @@ Self-contained local **OBS Studio Browser Source** overlay built directly into M
 2. Scroll down to **OBS Browser Source overlay (local)** and check the box.
 3. Choose your preferred options:
    - **Port** (default `8787`)
-   - **Overlay style**: `Neon` (dark glass cards), `Minimal` (borderless shadow text), or `Compact` (tight rows)
+   - **Overlay style**: `Neon` (dark glass cards), `Minimal` (borderless shadow text), `Compact` (tight rows), or `Frutiger Aero` (glossy aqua glass cards)
    - **Font size**: `12px`–`32px`
    - **Auto-fade**: hide old messages automatically after `N` seconds (`0` = keep visible)
    - **Show badges** / **Show timestamps**
@@ -48,7 +48,7 @@ You can customize the URL directly in OBS Studio without changing app defaults:
 
 | Parameter | Values | Default | Description |
 | :--- | :--- | :---: | :--- |
-| `theme` | `neon`, `minimal`, `compact` | `neon` | Visual layout of chat rows |
+| `theme` | `neon`, `minimal`, `compact`, `frutiger_aero` | `neon` | Visual layout of chat rows |
 | `font` | `12`–`32` | `16` | Font size in pixels |
 | `fade` | `0`–`300` | `0` | Seconds before messages fade out (`0` = disabled) |
 | `badges` | `1` or `0` | `1` | Show or hide platform badges (`TW`, `YT`, `K`) |

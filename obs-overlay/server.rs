@@ -456,11 +456,19 @@ mod tests {
             url,
             "http://127.0.0.1:8787/?theme=minimal&font=20&fade=15&badges=0&ts=1"
         );
+
+        let aero = AppSettings {
+            obs_overlay_theme: ObsOverlayTheme::FrutigerAero,
+            ..Default::default()
+        };
+        assert!(build_overlay_url(8787, &aero).contains("theme=frutiger_aero"));
     }
 
     #[test]
     fn embeds_non_empty_overlay_html_and_strict_csp() {
         assert!(OVERLAY_HTML.contains("EventSource(\"/events\")"));
+        assert!(OVERLAY_HTML.contains("theme-frutiger_aero"));
+        assert!(!OVERLAY_HTML.contains("innerHTML"));
         assert!(overlay_csp_header().contains("https://cdn.7tv.app"));
         assert!(!overlay_csp_header().contains("img-src https:;"));
     }

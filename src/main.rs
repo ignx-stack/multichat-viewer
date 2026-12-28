@@ -7,6 +7,7 @@ mod i18n;
 #[path = "../obs-overlay/server.rs"]
 mod obs_overlay;
 mod services;
+mod theme;
 mod tts_worker;
 mod types;
 mod utils;
@@ -14,7 +15,7 @@ mod window_opacity;
 
 use app::{LaunchOptions, MultiChatApp};
 use eframe::egui;
-use types::Language;
+use types::{Language, UiTheme};
 
 fn load_window_icon() -> Option<egui::IconData> {
     let bytes = include_bytes!("../assets/icon.png");
@@ -42,10 +43,18 @@ fn parse_launch_options() -> LaunchOptions {
             None
         }
     });
+    let theme_override = args.windows(2).find_map(|w| {
+        if w[0] == "--theme" {
+            UiTheme::from_cli_str(&w[1])
+        } else {
+            None
+        }
+    });
     LaunchOptions {
         demo_mode,
         start_stats,
         language_override,
+        theme_override,
     }
 }
 

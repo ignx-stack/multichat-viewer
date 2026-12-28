@@ -12,13 +12,20 @@ use crate::export::{export_messages, ExportFormat};
 use crate::i18n::strings;
 use crate::obs_overlay::ObsOverlayHandle;
 use crate::services::spawn_service;
+use crate::theme::{
+    apply_visuals, draw_platform_badge, draw_role_pill, draw_theme_preview_card,
+    paint_glass_chrome, paint_vector_icon, spec_for, styled_primary_button,
+    styled_secondary_button, BackdropCache, NavIcon, SurfaceStyle, ThemeSpec, GOLD_ACCENT,
+    LIVE_RED,
+};
 use crate::tts_worker::TtsWorker;
 use crate::types::{
     AppEvent, AppSettings, ChatMessage, ConnectedStream, Language, MessageToken, ObsOverlayTheme,
     PersistedState, Platform, ReplyTo, StreamPreset, StreamStatus, UiTheme,
 };
 use crate::utils::{
-    extract_kick_chatroom_from_paste, parse_stream_url, platform_color, readable_author_color,
+    extract_kick_chatroom_from_paste, parse_stream_url, platform_color,
+    readable_author_color_for_bg,
 };
 use crate::window_opacity::set_window_opacity;
 
@@ -27,124 +34,26 @@ const MAX_EMOTE_CACHE: usize = 512;
 const EVENT_CHANNEL_CAPACITY: usize = 2048;
 const MAX_SAVED_STREAMS: usize = 32;
 
-#[derive(Clone, Copy)]
-struct ThemePalette {
-    bg_dark: Color32,
-    bg_sidebar: Color32,
-    bg_card: Color32,
-    bg_row_alt: Color32,
-    bg_input: Color32,
-    bg_hover: Color32,
-    border_subtle: Color32,
-    border_hairline: Color32,
-    accent: Color32,
-    accent_soft: Color32,
-    text_primary: Color32,
-    text_secondary: Color32,
-    text_muted: Color32,
-}
-
-fn palette_for(theme: UiTheme) -> ThemePalette {
-    match theme {
-        UiTheme::NeonViolet => ThemePalette {
-            bg_dark: Color32::from_rgb(0x0B, 0x0C, 0x10),
-            bg_sidebar: Color32::from_rgb(0x10, 0x12, 0x18),
-            bg_card: Color32::from_rgb(0x16, 0x19, 0x22),
-            bg_row_alt: Color32::from_rgb(0x11, 0x13, 0x1A),
-            bg_input: Color32::from_rgb(0x13, 0x16, 0x1F),
-            bg_hover: Color32::from_rgb(0x1E, 0x22, 0x30),
-            border_subtle: Color32::from_rgb(0x26, 0x2B, 0x3A),
-            border_hairline: Color32::from_rgb(0x1C, 0x20, 0x2C),
-            accent: Color32::from_rgb(0x8B, 0x5C, 0xF6),
-            accent_soft: Color32::from_rgba_unmultiplied(0x8B, 0x5C, 0xF6, 32),
-            text_primary: Color32::from_rgb(0xF3, 0xF4, 0xF6),
-            text_secondary: Color32::from_rgb(0xC5, 0xCB, 0xD8),
-            text_muted: Color32::from_rgb(0x7E, 0x87, 0x9B),
-        },
-        UiTheme::MidnightSlate => ThemePalette {
-            bg_dark: Color32::from_rgb(0x09, 0x0D, 0x14),
-            bg_sidebar: Color32::from_rgb(0x0E, 0x14, 0x1F),
-            bg_card: Color32::from_rgb(0x14, 0x1C, 0x2B),
-            bg_row_alt: Color32::from_rgb(0x0E, 0x14, 0x20),
-            bg_input: Color32::from_rgb(0x11, 0x18, 0x26),
-            bg_hover: Color32::from_rgb(0x1C, 0x27, 0x3B),
-            border_subtle: Color32::from_rgb(0x23, 0x30, 0x47),
-            border_hairline: Color32::from_rgb(0x18, 0x22, 0x34),
-            accent: Color32::from_rgb(0x3B, 0x82, 0xF6),
-            accent_soft: Color32::from_rgba_unmultiplied(0x3B, 0x82, 0xF6, 32),
-            text_primary: Color32::from_rgb(0xF1, 0xF5, 0xF9),
-            text_secondary: Color32::from_rgb(0xBF, 0xCB, 0xDC),
-            text_muted: Color32::from_rgb(0x7D, 0x90, 0xAA),
-        },
-        UiTheme::CyberEmerald => ThemePalette {
-            bg_dark: Color32::from_rgb(0x08, 0x10, 0x0E),
-            bg_sidebar: Color32::from_rgb(0x0D, 0x17, 0x14),
-            bg_card: Color32::from_rgb(0x12, 0x20, 0x1C),
-            bg_row_alt: Color32::from_rgb(0x0D, 0x18, 0x15),
-            bg_input: Color32::from_rgb(0x0F, 0x1C, 0x18),
-            bg_hover: Color32::from_rgb(0x19, 0x2D, 0x27),
-            border_subtle: Color32::from_rgb(0x20, 0x38, 0x31),
-            border_hairline: Color32::from_rgb(0x16, 0x28, 0x23),
-            accent: Color32::from_rgb(0x10, 0xB9, 0x81),
-            accent_soft: Color32::from_rgba_unmultiplied(0x10, 0xB9, 0x81, 32),
-            text_primary: Color32::from_rgb(0xEC, 0xFD, 0xF5),
-            text_secondary: Color32::from_rgb(0xB4, 0xD2, 0xC8),
-            text_muted: Color32::from_rgb(0x76, 0x9D, 0x90),
-        },
-        UiTheme::HighContrast => ThemePalette {
-            bg_dark: Color32::from_rgb(0x00, 0x00, 0x00),
-            bg_sidebar: Color32::from_rgb(0x09, 0x09, 0x0B),
-            bg_card: Color32::from_rgb(0x12, 0x12, 0x15),
-            bg_row_alt: Color32::from_rgb(0x0B, 0x0B, 0x0E),
-            bg_input: Color32::from_rgb(0x0F, 0x0F, 0x12),
-            bg_hover: Color32::from_rgb(0x1F, 0x1F, 0x24),
-            border_subtle: Color32::from_rgb(0x3F, 0x3F, 0x46),
-            border_hairline: Color32::from_rgb(0x27, 0x27, 0x2A),
-            accent: Color32::from_rgb(0xF5, 0x9E, 0x0B),
-            accent_soft: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 40),
-            text_primary: Color32::WHITE,
-            text_secondary: Color32::from_rgb(0xE4, 0xE4, 0xE7),
-            text_muted: Color32::from_rgb(0xA1, 0xA1, 0xAA),
-        },
-    }
-}
-
-fn apply_visuals(ctx: &egui::Context, p: ThemePalette) {
-    let mut visuals = egui::Visuals::dark();
-    visuals.window_fill = p.bg_sidebar;
-    visuals.window_stroke = Stroke::new(1.0_f32, p.border_subtle);
-    visuals.window_rounding = Rounding::same(12.0);
-    visuals.panel_fill = p.bg_dark;
-    visuals.extreme_bg_color = p.bg_input;
-    visuals.widgets.noninteractive.bg_fill = p.bg_card;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border_subtle);
-    visuals.widgets.inactive.bg_fill = p.bg_card;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border_subtle);
-    visuals.widgets.inactive.rounding = Rounding::same(7.0);
-    visuals.widgets.hovered.bg_fill = p.bg_hover;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.border_subtle);
-    visuals.widgets.hovered.rounding = Rounding::same(7.0);
-    visuals.widgets.active.bg_fill = p.accent;
-    visuals.widgets.active.rounding = Rounding::same(7.0);
-    visuals.selection.bg_fill = p.accent;
-    ctx.set_visuals(visuals);
-}
-
-const LIVE_GREEN: Color32 = Color32::from_rgb(0x22, 0xC5, 0x5E);
-const LIVE_RED: Color32 = Color32::from_rgb(0xEF, 0x44, 0x44);
-const GOLD_ACCENT: Color32 = Color32::from_rgb(0xF5, 0x9E, 0x0B);
-
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LaunchOptions {
     pub demo_mode: bool,
     pub start_stats: bool,
     pub language_override: Option<Language>,
+    pub theme_override: Option<UiTheme>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveTab {
     Chat,
     Stats,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SettingsTab {
+    Appearance,
+    Chat,
+    Tts,
+    Obs,
 }
 
 struct AnimatedEmote {
@@ -209,6 +118,7 @@ pub struct MultiChatApp {
     kick_helper_paste: String,
     kick_helper_error: Option<String>,
     show_settings_modal: bool,
+    settings_tab: SettingsTab,
     auto_scroll: bool,
     unread_while_paused: usize,
     total_messages_seen: usize,
@@ -217,6 +127,7 @@ pub struct MultiChatApp {
     pending_opacity_apply: bool,
     session_start: Instant,
     app_icon_tex: Option<TextureHandle>,
+    backdrops: BackdropCache,
 }
 
 impl MultiChatApp {
@@ -230,6 +141,9 @@ impl MultiChatApp {
         if let Some(lang) = launch.language_override {
             persisted.settings.language = lang;
         }
+        if let Some(theme) = launch.theme_override {
+            persisted.settings.ui_theme = theme;
+        }
         let emotes = EmoteStore::new();
         let tts = TtsWorker::spawn();
         tts.set_rate(persisted.settings.tts_rate);
@@ -242,7 +156,7 @@ impl MultiChatApp {
             });
         }
 
-        apply_visuals(&cc.egui_ctx, palette_for(persisted.settings.ui_theme));
+        apply_visuals(&cc.egui_ctx, spec_for(persisted.settings.ui_theme));
 
         let app_icon_tex = load_app_icon_texture(&cc.egui_ctx);
 
@@ -280,6 +194,7 @@ impl MultiChatApp {
             kick_helper_paste: String::new(),
             kick_helper_error: None,
             show_settings_modal: false,
+            settings_tab: SettingsTab::Appearance,
             auto_scroll: true,
             unread_while_paused: 0,
             total_messages_seen: 0,
@@ -288,6 +203,7 @@ impl MultiChatApp {
             pending_opacity_apply: true,
             session_start: Instant::now(),
             app_icon_tex,
+            backdrops: BackdropCache::default(),
         }
     }
 
@@ -319,129 +235,254 @@ impl MultiChatApp {
         ];
 
         let now = ZonedDateTime::now();
-        let samples = vec![
-            ChatMessage {
-                platform: Platform::Twitch,
-                author_name: "ignx_live".into(),
-                author_color: "#9146FF".into(),
-                is_owner: true,
-                is_moderator: false,
-                tokens: vec![MessageToken::Text(
-                    "Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
-                )],
-                raw_text: "Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
-                timestamp: now.clone(),
-                is_donation: false,
-                donation_text: None,
-                reply_to: None,
-            },
-            ChatMessage {
-                platform: Platform::YouTube,
-                author_name: "ElenaDev".into(),
-                author_color: "#38BDF8".into(),
-                is_owner: false,
-                is_moderator: true,
-                tokens: vec![MessageToken::Text(
-                    "Se ve super fluido y el tema oscuro queda brutal!".into(),
-                )],
-                raw_text: "Se ve super fluido y el tema oscuro queda brutal!".into(),
-                timestamp: now.clone(),
-                is_donation: false,
-                donation_text: None,
-                reply_to: None,
-            },
-            ChatMessage {
-                platform: Platform::Kick,
-                author_name: "KuroGG".into(),
-                author_color: "#53FC18".into(),
-                is_owner: false,
-                is_moderator: false,
-                tokens: vec![MessageToken::Text(
-                    "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
-                )],
-                raw_text: "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
-                timestamp: now.clone(),
-                is_donation: false,
-                donation_text: None,
-                reply_to: Some(ReplyTo {
-                    user: "ignx_live".into(),
-                    text: "Probando el multichat en Rust...".into(),
-                }),
-            },
-            ChatMessage {
-                platform: Platform::YouTube,
-                author_name: "Carlos_99".into(),
-                author_color: "#F97316".into(),
-                is_owner: false,
-                is_moderator: false,
-                tokens: vec![MessageToken::Text(
-                    "Toma un cafe para seguir programando en Rust!".into(),
-                )],
-                raw_text: "Toma un cafe para seguir programando en Rust!".into(),
-                timestamp: now.clone(),
-                is_donation: true,
-                donation_text: Some("Super Chat €5.00".into()),
-                reply_to: None,
-            },
-            ChatMessage {
-                platform: Platform::Twitch,
-                author_name: "Mod_Vega".into(),
-                author_color: "#22C55E".into(),
-                is_owner: false,
-                is_moderator: true,
-                tokens: vec![MessageToken::Text(
-                    "Recuerden que el repo es open source y con licencia MIT".into(),
-                )],
-                raw_text: "Recuerden que el repo es open source y con licencia MIT".into(),
-                timestamp: now.clone(),
-                is_donation: false,
-                donation_text: None,
-                reply_to: None,
-            },
-            ChatMessage {
-                platform: Platform::Kick,
-                author_name: "NovaStream".into(),
-                author_color: "#EC4899".into(),
-                is_owner: false,
-                is_moderator: false,
-                tokens: Vec::new(),
-                raw_text: String::new(),
-                timestamp: now.clone(),
-                is_donation: true,
-                donation_text: Some("ha regalado 5 suscripciones".into()),
-                reply_to: None,
-            },
-            ChatMessage {
-                platform: Platform::Twitch,
-                author_name: "Fer_Rust".into(),
-                author_color: "#A78BFA".into(),
-                is_owner: false,
-                is_moderator: false,
-                tokens: vec![MessageToken::Text(
-                    "Cuanta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
-                )],
-                raw_text: "Cuanta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
-                timestamp: now.clone(),
-                is_donation: false,
-                donation_text: None,
-                reply_to: None,
-            },
-            ChatMessage {
-                platform: Platform::Twitch,
-                author_name: "SoraClips".into(),
-                author_color: "#FACC15".into(),
-                is_owner: false,
-                is_moderator: false,
-                tokens: vec![MessageToken::Text(
-                    "Y con reconexion automatica y emotes 7TV/BTTV/FFZ, mis dieces!".into(),
-                )],
-                raw_text: "Y con reconexion automatica y emotes 7TV/BTTV/FFZ, mis dieces!".into(),
-                timestamp: now,
-                is_donation: true,
-                donation_text: Some("se ha resuscrito (6 meses) con Prime".into()),
-                reply_to: None,
-            },
-        ];
+        let samples = match self.settings.language {
+            Language::En => vec![
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "ignx_live".into(),
+                    author_color: "#9146FF".into(),
+                    is_owner: true,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Welcome to the stream! Testing MultiChat in Rust with Twitch, YouTube, and Kick.".into(),
+                    )],
+                    raw_text: "Welcome to the stream! Testing MultiChat in Rust with Twitch, YouTube, and Kick.".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::YouTube,
+                    author_name: "ElenaDev".into(),
+                    author_color: "#38BDF8".into(),
+                    is_owner: false,
+                    is_moderator: true,
+                    tokens: vec![MessageToken::Text(
+                        "Feels super smooth and the new design styles look awesome!".into(),
+                    )],
+                    raw_text: "Feels super smooth and the new design styles look awesome!".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Kick,
+                    author_name: "KuroGG".into(),
+                    author_color: "#53FC18".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Finally reading Kick and Twitch in one window without opening 3 browsers".into(),
+                    )],
+                    raw_text: "Finally reading Kick and Twitch in one window without opening 3 browsers".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: Some(ReplyTo {
+                        user: "ignx_live".into(),
+                        text: "Testing MultiChat in Rust...".into(),
+                    }),
+                },
+                ChatMessage {
+                    platform: Platform::YouTube,
+                    author_name: "Carlos_99".into(),
+                    author_color: "#F97316".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Here's a coffee to keep building in Rust!".into(),
+                    )],
+                    raw_text: "Here's a coffee to keep building in Rust!".into(),
+                    timestamp: now.clone(),
+                    is_donation: true,
+                    donation_text: Some("Super Chat $5.00".into()),
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "Mod_Vega".into(),
+                    author_color: "#22C55E".into(),
+                    is_owner: false,
+                    is_moderator: true,
+                    tokens: vec![MessageToken::Text(
+                        "Remember the repo is open source under the MIT license".into(),
+                    )],
+                    raw_text: "Remember the repo is open source under the MIT license".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Kick,
+                    author_name: "NovaStream".into(),
+                    author_color: "#EC4899".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: Vec::new(),
+                    raw_text: String::new(),
+                    timestamp: now.clone(),
+                    is_donation: true,
+                    donation_text: Some("gifted 5 subscriptions".into()),
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "Fer_Rust".into(),
+                    author_color: "#A78BFA".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "How much RAM does this use? Probably under 40 MB compared to Electron".into(),
+                    )],
+                    raw_text: "How much RAM does this use? Probably under 40 MB compared to Electron".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "SoraClips".into(),
+                    author_color: "#FACC15".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Plus auto-reconnect and 7TV/BTTV/FFZ emotes, 10/10!".into(),
+                    )],
+                    raw_text: "Plus auto-reconnect and 7TV/BTTV/FFZ emotes, 10/10!".into(),
+                    timestamp: now,
+                    is_donation: true,
+                    donation_text: Some("resubscribed (6 months) with Prime".into()),
+                    reply_to: None,
+                },
+            ],
+            Language::Es => vec![
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "ignx_live".into(),
+                    author_color: "#9146FF".into(),
+                    is_owner: true,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "¡Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
+                    )],
+                    raw_text: "¡Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::YouTube,
+                    author_name: "ElenaDev".into(),
+                    author_color: "#38BDF8".into(),
+                    is_owner: false,
+                    is_moderator: true,
+                    tokens: vec![MessageToken::Text(
+                        "¡Se ve súper fluido y los nuevos estilos quedan brutales!".into(),
+                    )],
+                    raw_text: "¡Se ve súper fluido y los nuevos estilos quedan brutales!".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Kick,
+                    author_name: "KuroGG".into(),
+                    author_color: "#53FC18".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
+                    )],
+                    raw_text: "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: Some(ReplyTo {
+                        user: "ignx_live".into(),
+                        text: "Probando el multichat en Rust...".into(),
+                    }),
+                },
+                ChatMessage {
+                    platform: Platform::YouTube,
+                    author_name: "Carlos_99".into(),
+                    author_color: "#F97316".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "¡Toma un café para seguir programando en Rust!".into(),
+                    )],
+                    raw_text: "¡Toma un café para seguir programando en Rust!".into(),
+                    timestamp: now.clone(),
+                    is_donation: true,
+                    donation_text: Some("Super Chat €5.00".into()),
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "Mod_Vega".into(),
+                    author_color: "#22C55E".into(),
+                    is_owner: false,
+                    is_moderator: true,
+                    tokens: vec![MessageToken::Text(
+                        "Recordad que el repo es open source y con licencia MIT".into(),
+                    )],
+                    raw_text: "Recordad que el repo es open source y con licencia MIT".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Kick,
+                    author_name: "NovaStream".into(),
+                    author_color: "#EC4899".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: Vec::new(),
+                    raw_text: String::new(),
+                    timestamp: now.clone(),
+                    is_donation: true,
+                    donation_text: Some("ha regalado 5 suscripciones".into()),
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "Fer_Rust".into(),
+                    author_color: "#A78BFA".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "¿Cuánta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
+                    )],
+                    raw_text: "¿Cuánta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "SoraClips".into(),
+                    author_color: "#FACC15".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "¡Y con reconexión automática y emotes 7TV/BTTV/FFZ, mis dieces!".into(),
+                    )],
+                    raw_text: "¡Y con reconexión automática y emotes 7TV/BTTV/FFZ, mis dieces!".into(),
+                    timestamp: now,
+                    is_donation: true,
+                    donation_text: Some("se ha resuscrito (6 meses) con Prime".into()),
+                    reply_to: None,
+                },
+            ],
+        };
 
         self.total_messages_seen = samples.len();
         self.messages = samples;
@@ -844,92 +885,152 @@ impl eframe::App for MultiChatApp {
         self.drain_events(ctx);
         self.handle_shortcuts(ctx);
         let tr = strings(self.settings.language);
-        let p = palette_for(self.settings.ui_theme);
+        let s = spec_for(self.settings.ui_theme);
 
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
 
+        // Paint seamless atmospheric backdrop for Frutiger Aero & Frosted Aurora themes.
+        self.backdrops.paint(ctx, s.backdrop);
+
+        let auto_narrow = ctx.screen_rect().width() < 760.0;
+        let sidebar_compact = self.settings.sidebar_collapsed || auto_narrow;
+        let sidebar_w = if sidebar_compact { 64.0 } else { 204.0 };
+
         egui::SidePanel::left("studio_sidebar")
-            .exact_width(198.0)
+            .exact_width(sidebar_w)
             .resizable(false)
             .frame(
                 egui::Frame::none()
-                    .fill(p.bg_sidebar)
-                    .inner_margin(egui::Margin::symmetric(12.0, 14.0))
-                    .stroke(Stroke::new(1.0_f32, p.border_hairline)),
+                    .fill(s.bg_sidebar)
+                    .inner_margin(egui::Margin::symmetric(
+                        if sidebar_compact { 8.0 } else { 12.0 },
+                        14.0,
+                    ))
+                    .stroke(Stroke::new(1.0_f32, s.border_hairline)),
             )
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(ref tex) = self.app_icon_tex {
-                        ui.add(
-                            egui::Image::new(tex)
-                                .fit_to_exact_size(Vec2::splat(30.0))
-                                .rounding(Rounding::same(8.0)),
-                        );
-                    }
-                    ui.add_space(4.0);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.label(
-                            RichText::new("MultiChat")
-                                .color(p.text_primary)
-                                .size(15.5)
-                                .strong(),
-                        );
-                        ui.label(
-                            RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
-                                .color(p.text_muted)
-                                .size(10.5),
-                        );
-                    });
-                });
+                if s.style != SurfaceStyle::FlatStudio {
+                    paint_glass_chrome(ui.painter(), ui.max_rect(), 0.0, s);
+                }
 
-                ui.add_space(18.0);
+                if sidebar_compact {
+                    ui.vertical_centered(|ui| {
+                        if let Some(ref tex) = self.app_icon_tex {
+                            ui.add(
+                                egui::Image::new(tex)
+                                    .fit_to_exact_size(Vec2::splat(30.0))
+                                    .rounding(Rounding::same(8.0)),
+                            );
+                        }
+                        if !auto_narrow {
+                            ui.add_space(6.0);
+                            if draw_icon_button(
+                                ui,
+                                NavIcon::ExpandRight,
+                                tr.sidebar_toggle_tooltip,
+                                s,
+                            ) {
+                                self.settings.sidebar_collapsed = false;
+                                self.persist_config();
+                            }
+                        }
+                    });
+                } else {
+                    ui.horizontal(|ui| {
+                        if let Some(ref tex) = self.app_icon_tex {
+                            ui.add(
+                                egui::Image::new(tex)
+                                    .fit_to_exact_size(Vec2::splat(30.0))
+                                    .rounding(Rounding::same(8.0)),
+                            );
+                        }
+                        ui.add_space(4.0);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.label(
+                                RichText::new("MultiChat")
+                                    .color(s.text_primary)
+                                    .size(15.5)
+                                    .strong(),
+                            );
+                            ui.label(
+                                RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+                                    .color(s.text_muted)
+                                    .size(10.5),
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if draw_icon_button(
+                                ui,
+                                NavIcon::CollapseLeft,
+                                tr.sidebar_toggle_tooltip,
+                                s,
+                            ) {
+                                self.settings.sidebar_collapsed = true;
+                                self.persist_config();
+                            }
+                        });
+                    });
+                }
+
+                ui.add_space(16.0);
 
                 if draw_sidebar_nav_item(
                     ui,
+                    NavIcon::Chat,
                     tr.nav_chat,
                     self.active_tab == ActiveTab::Chat && !self.show_settings_modal,
-                    p,
+                    sidebar_compact,
+                    s,
                 ) {
                     self.active_tab = ActiveTab::Chat;
                     self.show_settings_modal = false;
                 }
-                ui.add_space(4.0);
+                ui.add_space(5.0);
                 if draw_sidebar_nav_item(
                     ui,
+                    NavIcon::Stats,
                     tr.nav_stats,
                     self.active_tab == ActiveTab::Stats && !self.show_settings_modal,
-                    p,
+                    sidebar_compact,
+                    s,
                 ) {
                     self.active_tab = ActiveTab::Stats;
                     self.show_settings_modal = false;
                 }
-                ui.add_space(4.0);
-                if draw_sidebar_nav_item(ui, tr.nav_settings, self.show_settings_modal, p) {
+                ui.add_space(5.0);
+                if draw_sidebar_nav_item(
+                    ui,
+                    NavIcon::Settings,
+                    tr.nav_settings,
+                    self.show_settings_modal,
+                    sidebar_compact,
+                    s,
+                ) {
                     self.show_settings_modal = !self.show_settings_modal;
                 }
 
-                if !self.presets.is_empty() {
+                if !sidebar_compact && !self.presets.is_empty() {
                     ui.add_space(18.0);
                     ui.label(
                         RichText::new(tr.presets_title.to_uppercase())
-                            .color(p.text_muted)
+                            .color(s.text_muted)
                             .size(10.0)
                             .strong(),
                     );
                     ui.add_space(6.0);
                     let mut preset_to_apply: Option<Vec<String>> = None;
                     for preset in &self.presets {
-                        let btn = egui::Button::new(
-                            RichText::new(format!("{}  ·  {}", preset.name, preset.urls.len()))
-                                .color(p.text_secondary)
-                                .size(12.0),
+                        if styled_secondary_button(
+                            ui,
+                            &format!("{}  ·  {}", preset.name, preset.urls.len()),
+                            false,
+                            None,
+                            Vec2::new(ui.available_width(), 28.0),
+                            s,
                         )
-                        .fill(p.bg_card)
-                        .stroke(Stroke::new(1.0_f32, p.border_hairline))
-                        .rounding(Rounding::same(7.0))
-                        .min_size(Vec2::new(ui.available_width(), 28.0));
-                        if ui.add(btn).clicked() {
+                        .clicked()
+                        {
                             preset_to_apply = Some(preset.urls.clone());
                         }
                         ui.add_space(3.0);
@@ -943,13 +1044,13 @@ impl eframe::App for MultiChatApp {
                     let connected_count = self
                         .streams
                         .iter()
-                        .filter(|s| s.status == StreamStatus::Connected)
+                        .filter(|st| st.status == StreamStatus::Connected)
                         .count();
                     let any_connected = connected_count > 0;
                     let dot_color = if any_connected {
-                        LIVE_GREEN
+                        s.live_green
                     } else {
-                        p.text_muted
+                        s.text_muted
                     };
                     let status_text = if any_connected {
                         tr.status_live
@@ -957,61 +1058,159 @@ impl eframe::App for MultiChatApp {
                         tr.status_idle
                     };
 
-                    egui::Frame::none()
-                        .fill(p.bg_card)
-                        .rounding(Rounding::same(9.0))
-                        .stroke(Stroke::new(1.0_f32, p.border_hairline))
-                        .inner_margin(egui::Margin::symmetric(11.0, 9.0))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(
-                                RichText::new(self.format_elapsed())
-                                    .color(p.text_muted)
-                                    .monospace()
-                                    .size(11.5),
-                            );
-                            ui.add_space(2.0);
-                            ui.horizontal(|ui| {
-                                draw_status_dot(ui, dot_color, 7.5);
-                                ui.label(
-                                    RichText::new(status_text)
-                                        .color(p.text_primary)
-                                        .size(12.5)
-                                        .strong(),
-                                );
-                                if any_connected {
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            ui.label(
-                                                RichText::new(format!("{connected_count}"))
-                                                    .color(LIVE_GREEN)
-                                                    .monospace()
-                                                    .size(11.5)
-                                                    .strong(),
-                                            );
-                                        },
-                                    );
-                                }
+                    if sidebar_compact {
+                        let card_resp = egui::Frame::none()
+                            .fill(s.bg_card)
+                            .rounding(Rounding::same(s.card_rounding.min(10.0)))
+                            .stroke(Stroke::new(1.0_f32, s.border_hairline))
+                            .inner_margin(egui::Margin::symmetric(6.0, 8.0))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    ui.add_space(4.0);
+                                    draw_status_dot(ui, dot_color, 8.0);
+                                    if any_connected {
+                                        ui.label(
+                                            RichText::new(format!("{connected_count}"))
+                                                .color(s.live_green)
+                                                .monospace()
+                                                .size(11.0)
+                                                .strong(),
+                                        );
+                                    }
+                                });
                             });
-                        });
+                        paint_glass_chrome(
+                            ui.painter(),
+                            card_resp.response.rect,
+                            s.card_rounding.min(10.0),
+                            s,
+                        );
+                    } else {
+                        let card_resp = egui::Frame::none()
+                            .fill(s.bg_card)
+                            .rounding(Rounding::same(s.card_rounding))
+                            .stroke(Stroke::new(1.0_f32, s.border_hairline))
+                            .inner_margin(egui::Margin::symmetric(11.0, 9.0))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(
+                                    RichText::new(self.format_elapsed())
+                                        .color(s.text_muted)
+                                        .monospace()
+                                        .size(11.5),
+                                );
+                                ui.add_space(2.0);
+                                ui.horizontal(|ui| {
+                                    draw_status_dot(ui, dot_color, 7.5);
+                                    ui.label(
+                                        RichText::new(status_text)
+                                            .color(s.text_primary)
+                                            .size(12.5)
+                                            .strong(),
+                                    );
+                                    if any_connected {
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                ui.label(
+                                                    RichText::new(format!("{connected_count}"))
+                                                        .color(s.live_green)
+                                                        .monospace()
+                                                        .size(11.5)
+                                                        .strong(),
+                                                );
+                                            },
+                                        );
+                                    }
+                                });
+                            });
+                        paint_glass_chrome(
+                            ui.painter(),
+                            card_resp.response.rect,
+                            s.card_rounding,
+                            s,
+                        );
+
+                        ui.add_space(8.0);
+
+                        // Quick theme switcher pill right above the live status card.
+                        let active_theme_name = theme_display_name(self.settings.ui_theme);
+                        let (pill_rect, pill_resp) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 30.0),
+                            egui::Sense::click(),
+                        );
+                        let pill_bg = if pill_resp.hovered() {
+                            s.bg_hover
+                        } else {
+                            s.bg_card
+                        };
+                        ui.painter().rect_filled(
+                            pill_rect,
+                            Rounding::same(s.button_rounding),
+                            pill_bg,
+                        );
+                        paint_glass_chrome(ui.painter(), pill_rect, s.button_rounding, s);
+                        ui.painter().rect_stroke(
+                            pill_rect,
+                            Rounding::same(s.button_rounding),
+                            Stroke::new(
+                                1.0_f32,
+                                if pill_resp.hovered() {
+                                    s.accent
+                                } else {
+                                    s.border_hairline
+                                },
+                            ),
+                        );
+                        let sw = s.preview_swatches;
+                        for (i, c) in sw.iter().enumerate() {
+                            ui.painter().circle_filled(
+                                egui::pos2(
+                                    pill_rect.min.x + 12.0 + (i as f32) * 6.0,
+                                    pill_rect.center().y,
+                                ),
+                                3.8,
+                                *c,
+                            );
+                        }
+                        ui.painter().text(
+                            egui::pos2(pill_rect.min.x + 34.0, pill_rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            active_theme_name,
+                            egui::FontId::proportional(11.5),
+                            s.text_primary,
+                        );
+                        if pill_resp.on_hover_text(tr.quick_theme_tooltip).clicked() {
+                            let idx = UiTheme::ALL
+                                .iter()
+                                .position(|&t| t == self.settings.ui_theme)
+                                .unwrap_or(0);
+                            self.settings.ui_theme = UiTheme::ALL[(idx + 1) % UiTheme::ALL.len()];
+                            apply_visuals(ctx, spec_for(self.settings.ui_theme));
+                            self.persist_config();
+                        }
+                    }
                 });
             });
 
         egui::TopBottomPanel::top("studio_header")
             .frame(
                 egui::Frame::none()
-                    .fill(p.bg_dark)
+                    .fill(s.bg_header)
                     .inner_margin(egui::Margin::symmetric(18.0, 12.0))
-                    .stroke(Stroke::new(1.0_f32, p.border_hairline)),
+                    .stroke(Stroke::new(1.0_f32, s.border_hairline)),
             )
             .show(ctx, |ui| {
+                if s.style != SurfaceStyle::FlatStudio {
+                    paint_glass_chrome(ui.painter(), ui.max_rect(), 0.0, s);
+                }
                 let show_header_counters = ui.available_width() >= 560.0;
                 ui.horizontal(|ui| {
                     let any_connected = self
                         .streams
                         .iter()
-                        .any(|s| s.status == StreamStatus::Connected);
+                        .any(|st| st.status == StreamStatus::Connected);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         ui.horizontal(|ui| {
@@ -1020,57 +1219,40 @@ impl eframe::App for MultiChatApp {
                                 if any_connected {
                                     LIVE_RED
                                 } else {
-                                    p.text_muted
+                                    s.text_muted
                                 },
                                 8.0,
                             );
                             ui.label(
                                 RichText::new(tr.header_title)
-                                    .color(p.text_primary)
+                                    .color(s.text_primary)
                                     .size(16.5)
                                     .strong(),
                             );
                         });
                         ui.label(
                             RichText::new("Twitch · YouTube · Kick")
-                                .color(p.text_muted)
+                                .color(s.text_muted)
                                 .size(11.5),
                         );
                     });
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.btn_add)
-                                        .color(Color32::WHITE)
-                                        .size(12.0)
-                                        .strong(),
-                                )
-                                .fill(p.accent)
-                                .stroke(Stroke::NONE)
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(66.0, 28.0)),
-                            )
-                            .clicked()
+                        if styled_primary_button(ui, tr.btn_add, Vec2::new(76.0, 29.0), s).clicked()
                         {
                             self.add_error = None;
                             self.show_add_modal = true;
                         }
 
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.btn_clear)
-                                        .color(p.text_secondary)
-                                        .size(12.0),
-                                )
-                                .fill(p.bg_card)
-                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(56.0, 28.0)),
-                            )
-                            .clicked()
+                        if styled_secondary_button(
+                            ui,
+                            tr.btn_clear,
+                            false,
+                            None,
+                            Vec2::new(60.0, 29.0),
+                            s,
+                        )
+                        .clicked()
                         {
                             self.messages.clear();
                         }
@@ -1081,36 +1263,30 @@ impl eframe::App for MultiChatApp {
                             for platform in [Platform::Kick, Platform::YouTube, Platform::Twitch] {
                                 let count = self.platform_msg_count(platform);
                                 let p_col = platform_color(platform);
-                                egui::Frame::none()
-                                    .fill(p.bg_card)
-                                    .rounding(Rounding::same(7.0))
-                                    .stroke(Stroke::new(1.0_f32, p.border_hairline))
-                                    .inner_margin(egui::Margin::symmetric(8.0, 4.0))
-                                    .show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.spacing_mut().item_spacing.x = 5.0;
-                                            ui.label(
-                                                RichText::new(format!("{count}"))
-                                                    .color(p.text_primary)
-                                                    .monospace()
-                                                    .size(11.5)
-                                                    .strong(),
-                                            );
-                                            ui.label(
-                                                RichText::new(platform.short_label())
-                                                    .color(p.text_muted)
-                                                    .size(10.5)
-                                                    .strong(),
-                                            );
-                                            draw_status_dot(ui, p_col, 6.5);
-                                        });
-                                    });
+                                let is_selected = self.platform_filter == Some(platform);
+                                let label = format!("{}  {}", platform.short_label(), count);
+                                let resp = styled_secondary_button(
+                                    ui,
+                                    &label,
+                                    is_selected,
+                                    Some(p_col),
+                                    Vec2::new(54.0, 27.0),
+                                    s,
+                                );
+                                if resp.clicked() {
+                                    self.active_tab = ActiveTab::Chat;
+                                    self.platform_filter = if is_selected {
+                                        None
+                                    } else {
+                                        Some(platform)
+                                    };
+                                }
                             }
                         }
                     });
                 });
 
-                if !self.streams.is_empty() {
+                if self.active_tab == ActiveTab::Chat && !self.streams.is_empty() {
                     ui.add_space(9.0);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
@@ -1119,30 +1295,30 @@ impl eframe::App for MultiChatApp {
                         let mut to_kick_helper: Option<(String, String)> = None;
                         for stream in &self.streams {
                             let status_color = match stream.status {
-                                StreamStatus::Connected => LIVE_GREEN,
+                                StreamStatus::Connected => s.live_green,
                                 StreamStatus::Connecting => GOLD_ACCENT,
                                 StreamStatus::Error(_) => LIVE_RED,
-                                StreamStatus::Disconnected => p.text_muted,
+                                StreamStatus::Disconnected => s.text_muted,
                             };
                             let is_kick_403 = stream.platform == Platform::Kick
                                 && matches!(stream.status, StreamStatus::Error(ref e) if e.contains("403"));
 
-                            egui::Frame::none()
-                                .fill(p.bg_card)
-                                .rounding(Rounding::same(7.0))
-                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
+                            let chip_resp = egui::Frame::none()
+                                .fill(s.bg_card)
+                                .rounding(Rounding::same(s.button_rounding))
+                                .stroke(Stroke::new(1.0_f32, s.border_subtle))
                                 .inner_margin(egui::Margin::symmetric(8.0, 4.0))
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 5.0;
-                                        draw_platform_badge(ui, stream.platform, 9.5);
+                                        draw_platform_badge(ui, stream.platform, 9.5, s);
                                         let resp = draw_status_dot(ui, status_color, 6.5);
                                         if let StreamStatus::Error(ref e) = stream.status {
                                             resp.on_hover_text(e);
                                         }
                                         ui.label(
                                             RichText::new(&stream.channel_name)
-                                                .color(p.text_primary)
+                                                .color(s.text_primary)
                                                 .size(11.5),
                                         );
                                         if is_kick_403 {
@@ -1177,7 +1353,7 @@ impl eframe::App for MultiChatApp {
                                             .add(
                                                 egui::Button::new(
                                                     RichText::new("×")
-                                                        .color(p.text_muted)
+                                                        .color(s.text_muted)
                                                         .size(12.0),
                                                 )
                                                 .frame(false),
@@ -1188,6 +1364,14 @@ impl eframe::App for MultiChatApp {
                                         }
                                     });
                                 });
+                            if s.style == SurfaceStyle::FrutigerAero {
+                                paint_glass_chrome(
+                                    ui.painter(),
+                                    chip_resp.response.rect,
+                                    s.button_rounding,
+                                    s,
+                                );
+                            }
                         }
                         if let Some((id, slug)) = to_kick_helper {
                             self.kick_helper_stream_id = Some(id);
@@ -1209,43 +1393,26 @@ impl eframe::App for MultiChatApp {
             egui::TopBottomPanel::bottom("studio_bottom_bar")
                 .frame(
                     egui::Frame::none()
-                        .fill(p.bg_sidebar)
+                        .fill(s.bg_bottom)
                         .inner_margin(egui::Margin::symmetric(18.0, 10.0))
-                        .stroke(Stroke::new(1.0_f32, p.border_hairline)),
+                        .stroke(Stroke::new(1.0_f32, s.border_hairline)),
                 )
                 .show(ctx, |ui| {
+                    if s.style != SurfaceStyle::FlatStudio {
+                        paint_glass_chrome(ui.painter(), ui.max_rect(), 0.0, s);
+                    }
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         let all_selected = self.platform_filter.is_none();
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.filter_all)
-                                        .color(if all_selected {
-                                            p.text_primary
-                                        } else {
-                                            p.text_muted
-                                        })
-                                        .size(12.0)
-                                        .strong(),
-                                )
-                                .fill(if all_selected {
-                                    p.accent_soft
-                                } else {
-                                    p.bg_card
-                                })
-                                .stroke(Stroke::new(
-                                    1.0_f32,
-                                    if all_selected {
-                                        p.accent
-                                    } else {
-                                        p.border_hairline
-                                    },
-                                ))
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(54.0, 27.0)),
-                            )
-                            .clicked()
+                        if styled_secondary_button(
+                            ui,
+                            tr.filter_all,
+                            all_selected,
+                            None,
+                            Vec2::new(56.0, 27.0),
+                            s,
+                        )
+                        .clicked()
                         {
                             self.platform_filter = None;
                         }
@@ -1253,67 +1420,49 @@ impl eframe::App for MultiChatApp {
                         for platform in [Platform::Twitch, Platform::YouTube, Platform::Kick] {
                             let selected = self.platform_filter == Some(platform);
                             let p_col = platform_color(platform);
-                            let soft_fill = Color32::from_rgba_unmultiplied(
-                                p_col.r(),
-                                p_col.g(),
-                                p_col.b(),
-                                34,
-                            );
-
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(platform.short_label())
-                                            .color(if selected { p_col } else { p.text_muted })
-                                            .size(11.5)
-                                            .strong(),
-                                    )
-                                    .fill(if selected { soft_fill } else { p.bg_card })
-                                    .stroke(Stroke::new(
-                                        1.0_f32,
-                                        if selected { p_col } else { p.border_hairline },
-                                    ))
-                                    .rounding(Rounding::same(7.0))
-                                    .min_size(Vec2::new(40.0, 27.0)),
-                                )
-                                .clicked()
+                            if styled_secondary_button(
+                                ui,
+                                platform.short_label(),
+                                selected,
+                                Some(p_col),
+                                Vec2::new(40.0, 27.0),
+                                s,
+                            )
+                            .clicked()
                             {
                                 self.platform_filter = if selected { None } else { Some(platform) };
                             }
                         }
 
-                        let gold_soft = Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 34);
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.filter_donations)
-                                        .color(if self.donations_only_filter {
-                                            GOLD_ACCENT
-                                        } else {
-                                            p.text_muted
-                                        })
-                                        .size(11.5)
-                                        .strong(),
-                                )
-                                .fill(if self.donations_only_filter {
-                                    gold_soft
-                                } else {
-                                    p.bg_card
-                                })
-                                .stroke(Stroke::new(
-                                    1.0_f32,
-                                    if self.donations_only_filter {
-                                        GOLD_ACCENT
-                                    } else {
-                                        p.border_hairline
-                                    },
-                                ))
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(76.0, 27.0)),
-                            )
-                            .clicked()
+                        if styled_secondary_button(
+                            ui,
+                            tr.filter_donations,
+                            self.donations_only_filter,
+                            Some(GOLD_ACCENT),
+                            Vec2::new(80.0, 27.0),
+                            s,
+                        )
+                        .clicked()
                         {
                             self.donations_only_filter = !self.donations_only_filter;
+                        }
+
+                        if !self.search_filter.is_empty() {
+                            let filter_chip =
+                                format!("{} {} ×", tr.filter_active_label, self.search_filter);
+                            if styled_secondary_button(
+                                ui,
+                                &filter_chip,
+                                true,
+                                Some(s.accent),
+                                Vec2::new(64.0, 27.0),
+                                s,
+                            )
+                            .clicked()
+                            {
+                                self.search_filter.clear();
+                                self.quick_input.clear();
+                            }
                         }
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1325,24 +1474,22 @@ impl eframe::App for MultiChatApp {
                                 tr.scroll_paused.to_string()
                             };
                             let scroll_col = if self.auto_scroll {
-                                LIVE_GREEN
+                                s.live_green
                             } else if self.unread_while_paused > 0 {
                                 GOLD_ACCENT
                             } else {
-                                p.text_muted
+                                s.text_muted
                             };
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(scroll_label).color(scroll_col).size(11.5),
-                                    )
-                                    .fill(p.bg_card)
-                                    .stroke(Stroke::new(1.0_f32, p.border_hairline))
-                                    .rounding(Rounding::same(7.0))
-                                    .min_size(Vec2::new(82.0, 27.0)),
-                                )
-                                .on_hover_text(tr.scroll_tooltip)
-                                .clicked()
+                            if styled_secondary_button(
+                                ui,
+                                &scroll_label,
+                                false,
+                                Some(scroll_col),
+                                Vec2::new(86.0, 27.0),
+                                s,
+                            )
+                            .on_hover_text(tr.scroll_tooltip)
+                            .clicked()
                             {
                                 self.auto_scroll = !self.auto_scroll;
                                 if self.auto_scroll {
@@ -1369,17 +1516,14 @@ impl eframe::App for MultiChatApp {
                         let enter =
                             resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
-                        let send_clicked = ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(">").color(Color32::WHITE).size(14.0).strong(),
-                                )
-                                .fill(p.accent)
-                                .stroke(Stroke::NONE)
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(btn_w, 32.0)),
-                            )
-                            .clicked();
+                        let send_resp = styled_primary_button(ui, "", Vec2::new(btn_w, 32.0), s);
+                        paint_vector_icon(
+                            ui.painter(),
+                            send_resp.rect,
+                            NavIcon::SendArrow,
+                            s.accent_text,
+                        );
+                        let send_clicked = send_resp.clicked();
 
                         if send_clicked || enter {
                             let txt = self.quick_input.trim().to_string();
@@ -1404,7 +1548,7 @@ impl eframe::App for MultiChatApp {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
-                    .fill(p.bg_dark)
+                    .fill(s.bg_dark)
                     .inner_margin(egui::Margin::symmetric(18.0, 12.0)),
             )
             .show(ctx, |ui| {
@@ -1415,44 +1559,62 @@ impl eframe::App for MultiChatApp {
 
                 if self.streams.is_empty() && self.messages.is_empty() {
                     ui.vertical_centered(|ui| {
-                        ui.add_space(ui.available_height() * 0.24);
-                        if let Some(ref tex) = self.app_icon_tex {
-                            ui.add(
-                                egui::Image::new(tex)
-                                    .fit_to_exact_size(Vec2::splat(64.0))
-                                    .rounding(Rounding::same(16.0)),
+                        ui.add_space(ui.available_height() * 0.22);
+                        let empty_card = egui::Frame::none()
+                            .fill(if s.style == SurfaceStyle::FlatStudio {
+                                Color32::TRANSPARENT
+                            } else {
+                                s.bg_card
+                            })
+                            .rounding(Rounding::same(s.modal_rounding))
+                            .stroke(if s.style == SurfaceStyle::FlatStudio {
+                                Stroke::NONE
+                            } else {
+                                Stroke::new(1.0_f32, s.border_subtle)
+                            })
+                            .inner_margin(egui::Margin::symmetric(34.0, 28.0))
+                            .show(ui, |ui| {
+                                ui.vertical_centered(|ui| {
+                                    if let Some(ref tex) = self.app_icon_tex {
+                                        ui.add(
+                                            egui::Image::new(tex)
+                                                .fit_to_exact_size(Vec2::splat(64.0))
+                                                .rounding(Rounding::same(16.0)),
+                                        );
+                                        ui.add_space(14.0);
+                                    }
+                                    ui.label(
+                                        RichText::new(tr.empty_title)
+                                            .color(s.text_primary)
+                                            .size(22.0)
+                                            .strong(),
+                                    );
+                                    ui.add_space(6.0);
+                                    ui.label(
+                                        RichText::new(tr.empty_subtitle)
+                                            .color(s.text_muted)
+                                            .size(13.5),
+                                    );
+                                    ui.add_space(20.0);
+                                    if styled_primary_button(
+                                        ui,
+                                        tr.empty_cta,
+                                        Vec2::new(220.0, 38.0),
+                                        s,
+                                    )
+                                    .clicked()
+                                    {
+                                        self.show_add_modal = true;
+                                    }
+                                });
+                            });
+                        if s.style != SurfaceStyle::FlatStudio {
+                            paint_glass_chrome(
+                                ui.painter(),
+                                empty_card.response.rect,
+                                s.modal_rounding,
+                                s,
                             );
-                            ui.add_space(14.0);
-                        }
-                        ui.label(
-                            RichText::new(tr.empty_title)
-                                .color(p.text_primary)
-                                .size(22.0)
-                                .strong(),
-                        );
-                        ui.add_space(6.0);
-                        ui.label(
-                            RichText::new(tr.empty_subtitle)
-                                .color(p.text_muted)
-                                .size(13.5),
-                        );
-                        ui.add_space(20.0);
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.empty_cta)
-                                        .color(Color32::WHITE)
-                                        .size(13.5)
-                                        .strong(),
-                                )
-                                .fill(p.accent)
-                                .stroke(Stroke::NONE)
-                                .rounding(Rounding::same(8.0))
-                                .min_size(Vec2::new(210.0, 38.0)),
-                            )
-                            .clicked()
-                        {
-                            self.show_add_modal = true;
                         }
                     });
                     return;
@@ -1471,7 +1633,13 @@ impl eframe::App for MultiChatApp {
                     .stick_to_bottom(self.auto_scroll)
                     .show(ui, |ui| {
                         let compact = self.settings.compact_mode;
-                        ui.spacing_mut().item_spacing.y = if compact { 2.0 } else { 4.0 };
+                        ui.spacing_mut().item_spacing.y = if compact {
+                            2.5
+                        } else if s.style == SurfaceStyle::FlatStudio {
+                            4.0
+                        } else {
+                            6.0
+                        };
                         let mut visible_idx: usize = 0;
 
                         for msg in &self.messages {
@@ -1498,57 +1666,77 @@ impl eframe::App for MultiChatApp {
 
                             let highlighted = self.is_highlighted(msg);
                             let row_fill = if msg.is_donation {
-                                Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 22)
+                                s.donation_row_bg
                             } else if highlighted {
-                                p.accent_soft
+                                s.accent_soft
                             } else if visible_idx % 2 == 1 {
-                                p.bg_row_alt
+                                s.bg_row_alt
                             } else {
-                                Color32::TRANSPARENT
+                                s.bg_row_even
+                            };
+                            let row_stroke = if msg.is_donation {
+                                Stroke::new(1.0_f32, s.donation_row_border)
+                            } else if highlighted {
+                                Stroke::new(1.0_f32, s.accent)
+                            } else if s.style != SurfaceStyle::FlatStudio {
+                                Stroke::new(1.0_f32, s.border_hairline)
+                            } else {
+                                Stroke::NONE
                             };
                             let left_bar_color = if msg.is_donation {
-                                Some(GOLD_ACCENT)
+                                Some(s.donation_bar)
                             } else if highlighted {
-                                Some(p.accent)
+                                Some(s.accent)
                             } else {
                                 None
                             };
                             visible_idx += 1;
 
+                            let row_rounding = if compact {
+                                (s.card_rounding * 0.55).max(5.0)
+                            } else if s.style == SurfaceStyle::FlatStudio {
+                                7.0
+                            } else {
+                                s.card_rounding - 2.0
+                            };
+
                             let frame_resp = egui::Frame::none()
                                 .fill(row_fill)
-                                .rounding(Rounding::same(if compact { 5.0 } else { 7.0 }))
+                                .stroke(row_stroke)
+                                .rounding(Rounding::same(row_rounding))
                                 .inner_margin(egui::Margin {
                                     left: if left_bar_color.is_some() { 13.0 } else { 10.0 },
                                     right: 10.0,
-                                    top: if compact { 4.0 } else { 7.0 },
-                                    bottom: if compact { 4.0 } else { 7.0 },
+                                    top: if compact { 4.0 } else { 7.5 },
+                                    bottom: if compact { 4.0 } else { 7.5 },
                                 })
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width());
 
                                     if let Some(ref reply) = msg.reply_to {
                                         ui.horizontal(|ui| {
+                                            ui.add_space(6.0);
                                             ui.spacing_mut().item_spacing.x = 6.0;
                                             let (bar_rect, _) = ui.allocate_exact_size(
-                                                Vec2::new(2.0, 12.0),
+                                                Vec2::new(2.5, 13.0),
                                                 egui::Sense::hover(),
                                             );
                                             ui.painter().rect_filled(
                                                 bar_rect,
-                                                Rounding::same(1.0),
-                                                p.border_subtle,
+                                                Rounding::same(1.2),
+                                                s.accent,
                                             );
                                             ui.label(
                                                 RichText::new(format!(
                                                     "@{}: {}",
                                                     reply.user, reply.text
                                                 ))
-                                                .color(p.text_muted)
-                                                .size((font_size - 2.5).max(10.0)),
+                                                .color(s.text_muted)
+                                                .italics()
+                                                .size((font_size - 2.2).max(10.0)),
                                             );
                                         });
-                                        ui.add_space(2.0);
+                                        ui.add_space(3.0);
                                     }
 
                                     ui.horizontal_wrapped(|ui| {
@@ -1558,6 +1746,7 @@ impl eframe::App for MultiChatApp {
                                             ui,
                                             msg.platform,
                                             (font_size - 4.0).max(9.0),
+                                            s,
                                         );
 
                                         if self.settings.show_timestamps {
@@ -1565,7 +1754,7 @@ impl eframe::App for MultiChatApp {
                                                 RichText::new(
                                                     msg.timestamp.strftime("%H:%M").to_string(),
                                                 )
-                                                .color(p.text_muted)
+                                                .color(s.text_muted)
                                                 .monospace()
                                                 .size((font_size - 2.5).max(10.0)),
                                             );
@@ -1577,17 +1766,22 @@ impl eframe::App for MultiChatApp {
                                                 "HOST",
                                                 GOLD_ACCENT,
                                                 (font_size - 4.0).max(9.0),
+                                                s,
                                             );
                                         } else if msg.is_moderator {
                                             draw_role_pill(
                                                 ui,
                                                 "MOD",
-                                                LIVE_GREEN,
+                                                s.live_green,
                                                 (font_size - 4.0).max(9.0),
+                                                s,
                                             );
                                         }
 
-                                        let author_col = readable_author_color(&msg.author_color);
+                                        let author_col = readable_author_color_for_bg(
+                                            &msg.author_color,
+                                            s.is_light,
+                                        );
                                         let author_resp = ui
                                             .add(
                                                 egui::Label::new(
@@ -1623,15 +1817,13 @@ impl eframe::App for MultiChatApp {
 
                                         if let Some(ref don) = msg.donation_text {
                                             egui::Frame::none()
-                                                .fill(Color32::from_rgba_unmultiplied(
-                                                    0xF5, 0x9E, 0x0B, 34,
-                                                ))
-                                                .rounding(Rounding::same(5.0))
-                                                .inner_margin(egui::Margin::symmetric(6.0, 1.0))
+                                                .fill(s.donation_pill_bg)
+                                                .rounding(Rounding::same(5.5))
+                                                .inner_margin(egui::Margin::symmetric(7.0, 1.5))
                                                 .show(ui, |ui| {
                                                     ui.label(
                                                         RichText::new(don)
-                                                            .color(GOLD_ACCENT)
+                                                            .color(s.donation_pill_fg)
                                                             .strong()
                                                             .size((font_size - 1.5).max(10.5)),
                                                     );
@@ -1641,7 +1833,7 @@ impl eframe::App for MultiChatApp {
                                         if msg.tokens.is_empty() && !msg.raw_text.is_empty() {
                                             ui.label(
                                                 RichText::new(&msg.raw_text)
-                                                    .color(p.text_primary)
+                                                    .color(s.text_primary)
                                                     .size(font_size),
                                             );
                                         } else {
@@ -1650,7 +1842,7 @@ impl eframe::App for MultiChatApp {
                                                     MessageToken::Text(t) => {
                                                         ui.label(
                                                             RichText::new(t)
-                                                                .color(p.text_primary)
+                                                                .color(s.text_primary)
                                                                 .size(font_size),
                                                         );
                                                     }
@@ -1683,14 +1875,14 @@ impl eframe::App for MultiChatApp {
                                                             Some((EmoteCacheEntry::Loading, _)) => {
                                                                 ui.label(
                                                                     RichText::new(&emote.name)
-                                                                        .color(p.text_muted)
+                                                                        .color(s.text_muted)
                                                                         .size(font_size),
                                                                 );
                                                             }
                                                             Some((EmoteCacheEntry::Failed, _)) => {
                                                                 ui.label(
                                                                     RichText::new(&emote.name)
-                                                                        .color(p.text_primary)
+                                                                        .color(s.text_primary)
                                                                         .size(font_size),
                                                                 );
                                                             }
@@ -1699,7 +1891,7 @@ impl eframe::App for MultiChatApp {
                                                                     .push(emote.url.clone());
                                                                 ui.label(
                                                                     RichText::new(&emote.name)
-                                                                        .color(p.text_muted)
+                                                                        .color(s.text_muted)
                                                                         .size(font_size),
                                                                 );
                                                             }
@@ -1711,11 +1903,24 @@ impl eframe::App for MultiChatApp {
                                     });
                                 });
 
+                            if s.style == SurfaceStyle::FrutigerAero {
+                                let r = frame_resp.response.rect;
+                                let top_rim = egui::Rect::from_min_max(
+                                    egui::pos2(r.min.x + 8.0, r.min.y + 1.0),
+                                    egui::pos2(r.max.x - 8.0, r.min.y + 2.0),
+                                );
+                                ui.painter().rect_filled(
+                                    top_rim,
+                                    Rounding::same(1.0),
+                                    s.glass_inner_bevel,
+                                );
+                            }
+
                             if let Some(bar_col) = left_bar_color {
                                 let rect = frame_resp.response.rect;
                                 let bar = egui::Rect::from_min_max(
-                                    egui::pos2(rect.min.x + 1.0, rect.min.y + 3.0),
-                                    egui::pos2(rect.min.x + 4.0, rect.max.y - 3.0),
+                                    egui::pos2(rect.min.x + 1.5, rect.min.y + 4.0),
+                                    egui::pos2(rect.min.x + 4.5, rect.max.y - 4.0),
                                 );
                                 ui.painter().rect_filled(bar, Rounding::same(2.0), bar_col);
                             }
@@ -1758,11 +1963,8 @@ impl eframe::App for MultiChatApp {
                 .show(ctx, |ui| {
                     let screen = ctx.screen_rect();
                     let resp = ui.allocate_rect(screen, egui::Sense::click());
-                    ui.painter().rect_filled(
-                        screen,
-                        Rounding::ZERO,
-                        Color32::from_rgba_unmultiplied(0, 0, 0, 155),
-                    );
+                    ui.painter()
+                        .rect_filled(screen, Rounding::ZERO, s.scrim_color);
                     if resp.clicked() {
                         self.show_add_modal = false;
                         self.show_settings_modal = false;
@@ -1788,45 +1990,39 @@ impl eframe::App for MultiChatApp {
                 .resizable(false)
                 .frame(
                     egui::Frame::none()
-                        .fill(p.bg_sidebar)
-                        .rounding(Rounding::same(12.0))
-                        .stroke(Stroke::new(1.0_f32, p.border_subtle))
+                        .fill(s.bg_modal)
+                        .rounding(Rounding::same(s.modal_rounding))
+                        .stroke(Stroke::new(1.0_f32, s.border_subtle))
                         .inner_margin(egui::Margin::same(18.0)),
                 )
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.set_width(440.0);
-                    if draw_modal_header(ui, &format!("{} — {slug}", tr.modal_kick_title), p) {
+                    ui.set_width(450.0);
+                    paint_glass_chrome(ui.painter(), ui.max_rect(), s.modal_rounding, s);
+                    if draw_modal_header(ui, &format!("{} — {slug}", tr.modal_kick_title), s) {
                         open = false;
                     }
                     ui.add_space(10.0);
                     ui.label(
                         RichText::new(tr.modal_kick_step1)
-                            .color(p.text_secondary)
+                            .color(s.text_secondary)
                             .size(12.5),
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.modal_kick_open_browser)
-                                        .color(Color32::WHITE)
-                                        .size(12.5)
-                                        .strong(),
-                                )
-                                .fill(p.accent)
-                                .stroke(Stroke::NONE)
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(148.0, 30.0)),
-                            )
-                            .clicked()
+                        if styled_primary_button(
+                            ui,
+                            tr.modal_kick_open_browser,
+                            Vec2::new(148.0, 30.0),
+                            s,
+                        )
+                        .clicked()
                         {
                             ctx.open_url(egui::OpenUrl::new_tab(api_url.clone()));
                         }
                         ui.label(
                             RichText::new(&api_url)
-                                .color(p.text_muted)
+                                .color(s.text_muted)
                                 .monospace()
                                 .size(11.0),
                         );
@@ -1835,7 +2031,7 @@ impl eframe::App for MultiChatApp {
                     ui.add_space(12.0);
                     ui.label(
                         RichText::new(tr.modal_kick_step2)
-                            .color(p.text_secondary)
+                            .color(s.text_secondary)
                             .size(12.5),
                     );
                     ui.add_space(6.0);
@@ -1856,7 +2052,7 @@ impl eframe::App for MultiChatApp {
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(format!("{} #{cid}", tr.modal_kick_detected))
-                                .color(LIVE_GREEN)
+                                .color(s.live_green)
                                 .size(12.0)
                                 .strong(),
                         );
@@ -1867,25 +2063,13 @@ impl eframe::App for MultiChatApp {
 
                     ui.add_space(12.0);
                     ui.horizontal(|ui| {
-                        let connect_clicked = ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.btn_connect)
-                                        .color(Color32::WHITE)
-                                        .size(12.5)
-                                        .strong(),
-                                )
-                                .fill(p.accent)
-                                .stroke(Stroke::NONE)
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(92.0, 30.0)),
-                            )
-                            .clicked();
-                        if connect_clicked {
+                        if styled_primary_button(ui, tr.btn_connect, Vec2::new(96.0, 30.0), s)
+                            .clicked()
+                        {
                             if let Some(chatroom_id) = detected_id {
                                 let new_url = format!("https://kick.com/{slug}#{chatroom_id}");
                                 if let Some(stream) =
-                                    self.streams.iter_mut().find(|s| s.id == stream_id)
+                                    self.streams.iter_mut().find(|st| st.id == stream_id)
                                 {
                                     let old_url = stream.url.clone();
                                     stream.url = new_url.clone();
@@ -1904,19 +2088,15 @@ impl eframe::App for MultiChatApp {
                                 self.kick_helper_error = Some(tr.modal_kick_err.to_string());
                             }
                         }
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.btn_cancel)
-                                        .color(p.text_secondary)
-                                        .size(12.5),
-                                )
-                                .fill(p.bg_card)
-                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(78.0, 30.0)),
-                            )
-                            .clicked()
+                        if styled_secondary_button(
+                            ui,
+                            tr.btn_cancel,
+                            false,
+                            None,
+                            Vec2::new(82.0, 30.0),
+                            s,
+                        )
+                        .clicked()
                         {
                             open = false;
                         }
@@ -1940,21 +2120,22 @@ impl eframe::App for MultiChatApp {
                 .resizable(false)
                 .frame(
                     egui::Frame::none()
-                        .fill(p.bg_sidebar)
-                        .rounding(Rounding::same(12.0))
-                        .stroke(Stroke::new(1.0_f32, p.border_subtle))
+                        .fill(s.bg_modal)
+                        .rounding(Rounding::same(s.modal_rounding))
+                        .stroke(Stroke::new(1.0_f32, s.border_subtle))
                         .inner_margin(egui::Margin::same(18.0)),
                 )
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.set_width(400.0);
-                    if draw_modal_header(ui, tr.modal_add_title, p) {
+                    ui.set_width(452.0);
+                    paint_glass_chrome(ui.painter(), ui.max_rect(), s.modal_rounding, s);
+                    if draw_modal_header(ui, tr.modal_add_title, s) {
                         open = false;
                     }
                     ui.add_space(10.0);
                     ui.label(
                         RichText::new(tr.modal_add_prompt)
-                            .color(p.text_secondary)
+                            .color(s.text_secondary)
                             .size(12.5),
                     );
                     ui.add_space(6.0);
@@ -1976,20 +2157,9 @@ impl eframe::App for MultiChatApp {
 
                     ui.add_space(12.0);
                     ui.horizontal(|ui| {
-                        let connect_clicked = ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.btn_connect)
-                                        .color(Color32::WHITE)
-                                        .size(12.5)
-                                        .strong(),
-                                )
-                                .fill(p.accent)
-                                .stroke(Stroke::NONE)
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(88.0, 30.0)),
-                            )
-                            .clicked();
+                        let connect_clicked =
+                            styled_primary_button(ui, tr.btn_connect, Vec2::new(96.0, 30.0), s)
+                                .clicked();
                         if connect_clicked || enter_pressed {
                             let url = self.add_url_input.trim().to_string();
                             match self.connect_stream(&url, ctx) {
@@ -2003,19 +2173,15 @@ impl eframe::App for MultiChatApp {
                                 }
                             }
                         }
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr.btn_cancel)
-                                        .color(p.text_secondary)
-                                        .size(12.5),
-                                )
-                                .fill(p.bg_card)
-                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                                .rounding(Rounding::same(7.0))
-                                .min_size(Vec2::new(78.0, 30.0)),
-                            )
-                            .clicked()
+                        if styled_secondary_button(
+                            ui,
+                            tr.btn_cancel,
+                            false,
+                            None,
+                            Vec2::new(82.0, 30.0),
+                            s,
+                        )
+                        .clicked()
                         {
                             self.show_add_modal = false;
                             self.add_error = None;
@@ -2027,13 +2193,13 @@ impl eframe::App for MultiChatApp {
                     ui.add_space(10.0);
                     ui.label(
                         RichText::new(tr.presets_title.to_uppercase())
-                            .color(p.text_muted)
+                            .color(s.text_muted)
                             .size(10.5)
                             .strong(),
                     );
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        let save_btn_w = 112.0;
+                        let save_btn_w = 122.0;
                         let spacing = ui.spacing().item_spacing.x;
                         let input_w = (ui.available_width() - save_btn_w - spacing).max(160.0);
                         ui.add(
@@ -2049,12 +2215,12 @@ impl eframe::App for MultiChatApp {
                                 can_save,
                                 egui::Button::new(
                                     RichText::new(tr.btn_save_preset)
-                                        .color(p.text_primary)
+                                        .color(s.text_primary)
                                         .size(12.0),
                                 )
-                                .fill(p.bg_card)
-                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                                .rounding(Rounding::same(7.0))
+                                .fill(s.bg_card)
+                                .stroke(Stroke::new(1.0_f32, s.border_subtle))
+                                .rounding(Rounding::same(s.button_rounding))
                                 .min_size(Vec2::new(save_btn_w, 30.0)),
                             )
                             .clicked()
@@ -2071,9 +2237,9 @@ impl eframe::App for MultiChatApp {
                         let mut to_delete: Option<String> = None;
                         for preset in &self.presets {
                             egui::Frame::none()
-                                .fill(p.bg_card)
-                                .rounding(Rounding::same(7.0))
-                                .stroke(Stroke::new(1.0_f32, p.border_hairline))
+                                .fill(s.bg_card)
+                                .rounding(Rounding::same(s.button_rounding))
+                                .stroke(Stroke::new(1.0_f32, s.border_hairline))
                                 .inner_margin(egui::Margin::symmetric(10.0, 5.0))
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {
@@ -2083,7 +2249,7 @@ impl eframe::App for MultiChatApp {
                                                 preset.name,
                                                 preset.urls.len()
                                             ))
-                                            .color(p.text_primary)
+                                            .color(s.text_primary)
                                             .size(12.0),
                                         );
                                         ui.with_layout(
@@ -2093,7 +2259,7 @@ impl eframe::App for MultiChatApp {
                                                     .add(
                                                         egui::Button::new(
                                                             RichText::new("×")
-                                                                .color(p.text_muted)
+                                                                .color(s.text_muted)
                                                                 .size(12.0),
                                                         )
                                                         .frame(false),
@@ -2137,386 +2303,509 @@ impl eframe::App for MultiChatApp {
                 .resizable(false)
                 .frame(
                     egui::Frame::none()
-                        .fill(p.bg_sidebar)
-                        .rounding(Rounding::same(12.0))
-                        .stroke(Stroke::new(1.0_f32, p.border_subtle))
+                        .fill(s.bg_modal)
+                        .rounding(Rounding::same(s.modal_rounding))
+                        .stroke(Stroke::new(1.0_f32, s.border_subtle))
                         .inner_margin(egui::Margin::same(18.0)),
                 )
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.set_width(430.0);
-                    if draw_modal_header(ui, tr.modal_settings_title, p) {
+                    ui.set_width(512.0);
+                    paint_glass_chrome(ui.painter(), ui.max_rect(), s.modal_rounding, s);
+                    if draw_modal_header(ui, tr.modal_settings_title, s) {
                         open = false;
                     }
                     ui.add_space(10.0);
-                    let max_h = (ctx.screen_rect().height() - 140.0).clamp(240.0, 560.0);
+
+                    // Clean 4-tab bar eliminates hidden below-the-fold sections.
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        for (tab, label) in [
+                            (SettingsTab::Appearance, tr.tab_appearance),
+                            (SettingsTab::Chat, tr.tab_chat),
+                            (SettingsTab::Tts, tr.tab_tts),
+                            (SettingsTab::Obs, tr.tab_obs),
+                        ] {
+                            let selected = self.settings_tab == tab;
+                            if styled_secondary_button(
+                                ui,
+                                label,
+                                selected,
+                                None,
+                                Vec2::new(82.0, 28.0),
+                                s,
+                            )
+                            .clicked()
+                            {
+                                self.settings_tab = tab;
+                            }
+                        }
+                    });
+                    ui.add_space(10.0);
+                    ui.separator();
+                    ui.add_space(10.0);
+
+                    let max_h = (ctx.screen_rect().height() - 190.0).clamp(240.0, 500.0);
                     egui::ScrollArea::vertical()
                         .max_height(max_h)
-                        .scroll_bar_visibility(
-                            egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
-                        )
                         .show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 6.0;
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(tr.setting_language)
-                                        .color(p.text_secondary)
-                                        .size(12.5),
-                                );
-                                if ui
-                                    .selectable_value(
-                                        &mut self.settings.language,
-                                        Language::En,
-                                        "English",
-                                    )
-                                    .changed()
-                                {
-                                    changed = true;
-                                }
-                                if ui
-                                    .selectable_value(
-                                        &mut self.settings.language,
-                                        Language::Es,
-                                        "Español",
-                                    )
-                                    .changed()
-                                {
-                                    changed = true;
-                                }
-                            });
+                            ui.spacing_mut().item_spacing.y = 8.0;
 
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(
-                                    RichText::new(tr.setting_theme)
-                                        .color(p.text_secondary)
-                                        .size(12.5),
-                                );
-                                for (theme, label) in [
-                                    (UiTheme::NeonViolet, "Neon"),
-                                    (UiTheme::MidnightSlate, "Slate"),
-                                    (UiTheme::CyberEmerald, "Emerald"),
-                                    (UiTheme::HighContrast, "Contrast"),
-                                ] {
-                                    if ui
-                                        .selectable_value(&mut self.settings.ui_theme, theme, label)
-                                        .changed()
-                                    {
-                                        apply_visuals(ctx, palette_for(self.settings.ui_theme));
-                                        changed = true;
-                                    }
-                                }
-                            });
-
-                            if ui
-                                .checkbox(&mut self.settings.compact_mode, tr.setting_compact_mode)
-                                .changed()
-                            {
-                                changed = true;
-                            }
-
-                            ui.add_space(2.0);
-                            ui.separator();
-                            ui.add_space(2.0);
-
-                            if ui
-                                .checkbox(
-                                    &mut self.settings.always_on_top,
-                                    tr.setting_always_on_top,
-                                )
-                                .changed()
-                            {
-                                let level = if self.settings.always_on_top {
-                                    egui::WindowLevel::AlwaysOnTop
-                                } else {
-                                    egui::WindowLevel::Normal
-                                };
-                                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
-                                changed = true;
-                            }
-
-                            ui.add_space(4.0);
-                            ui.horizontal(|ui| {
-                                ui.label(tr.setting_opacity);
-                                if ui
-                                    .add(
-                                        egui::Slider::new(&mut self.settings.opacity, 0.2..=1.0)
-                                            .step_by(0.05),
-                                    )
-                                    .changed()
-                                {
-                                    self.pending_opacity_apply = true;
-                                    changed = true;
-                                }
-                            });
-
-                            ui.separator();
-
-                            ui.horizontal(|ui| {
-                                if ui
-                                    .checkbox(&mut self.settings.tts_enabled, tr.setting_tts_enable)
-                                    .changed()
-                                {
-                                    changed = true;
-                                }
-                                if self.settings.tts_enabled
-                                    && ui.small_button(tr.btn_tts_stop).clicked()
-                                {
-                                    self.tts.stop();
-                                }
-                            });
-                            ui.add_enabled_ui(self.settings.tts_enabled, |ui| {
-                                if ui
-                                    .checkbox(
-                                        &mut self.settings.tts_donations_only,
-                                        tr.setting_tts_donations_only,
-                                    )
-                                    .changed()
-                                {
-                                    changed = true;
-                                }
-                                ui.horizontal(|ui| {
-                                    ui.label(tr.setting_tts_rate);
-                                    if ui
-                                        .add(
-                                            egui::Slider::new(
-                                                &mut self.settings.tts_rate,
-                                                0.5..=2.0,
-                                            )
-                                            .step_by(0.1)
-                                            .suffix("x"),
+                            match self.settings_tab {
+                                SettingsTab::Appearance => {
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new(tr.setting_language)
+                                                .color(s.text_secondary)
+                                                .size(12.5),
+                                        );
+                                        if styled_secondary_button(
+                                            ui,
+                                            "English",
+                                            self.settings.language == Language::En,
+                                            None,
+                                            Vec2::new(72.0, 26.0),
+                                            s,
                                         )
-                                        .changed()
-                                    {
-                                        self.tts.set_rate(self.settings.tts_rate);
-                                        changed = true;
-                                    }
-                                });
-                                ui.horizontal(|ui| {
-                                    ui.label(tr.setting_tts_volume);
-                                    if ui
-                                        .add(
-                                            egui::Slider::new(
-                                                &mut self.settings.tts_volume,
-                                                0.0..=1.0,
-                                            )
-                                            .step_by(0.05),
-                                        )
-                                        .changed()
-                                    {
-                                        self.tts.set_volume(self.settings.tts_volume);
-                                        changed = true;
-                                    }
-                                });
-                            });
-
-                            ui.separator();
-
-                            if ui
-                                .checkbox(
-                                    &mut self.settings.show_timestamps,
-                                    tr.setting_show_timestamps,
-                                )
-                                .changed()
-                            {
-                                changed = true;
-                            }
-
-                            if ui
-                                .checkbox(
-                                    &mut self.settings.ignore_bot_commands,
-                                    tr.setting_ignore_bot_cmds,
-                                )
-                                .changed()
-                            {
-                                changed = true;
-                            }
-
-                            if ui
-                                .checkbox(
-                                    &mut self.settings.animate_emotes,
-                                    tr.setting_animate_emotes,
-                                )
-                                .changed()
-                            {
-                                changed = true;
-                            }
-
-                            ui.add_space(6.0);
-                            ui.horizontal(|ui| {
-                                ui.label(tr.setting_font_size);
-                                if ui
-                                    .add(egui::Slider::new(
-                                        &mut self.settings.font_size,
-                                        11.0..=24.0,
-                                    ))
-                                    .changed()
-                                {
-                                    changed = true;
-                                }
-                            });
-
-                            ui.add_space(6.0);
-                            ui.label(tr.setting_highlight_words);
-                            if ui
-                                .text_edit_singleline(&mut self.settings.highlight_words)
-                                .changed()
-                            {
-                                changed = true;
-                            }
-
-                            ui.separator();
-                            let mut obs_changed = false;
-                            if ui
-                                .checkbox(
-                                    &mut self.settings.obs_overlay_enabled,
-                                    tr.setting_obs_overlay,
-                                )
-                                .changed()
-                            {
-                                changed = true;
-                                obs_changed = true;
-                            }
-                            ui.add_enabled_ui(self.settings.obs_overlay_enabled, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(tr.setting_obs_port);
-                                    if ui
-                                        .add(
-                                            egui::DragValue::new(
-                                                &mut self.settings.obs_overlay_port,
-                                            )
-                                            .range(1024..=65535),
-                                        )
-                                        .changed()
-                                    {
-                                        changed = true;
-                                        obs_changed = true;
-                                    }
-                                    if let Some(ref handle) = self.obs_overlay {
-                                        let url = handle.url_with_settings(&self.settings);
-                                        if ui.small_button(tr.btn_copy_url).clicked() {
-                                            ctx.copy_text(url);
+                                        .clicked()
+                                        {
+                                            self.settings.language = Language::En;
+                                            changed = true;
                                         }
-                                        if ui.small_button(tr.btn_obs_test).clicked() {
-                                            handle.send_test_message();
+                                        if styled_secondary_button(
+                                            ui,
+                                            "Castellano",
+                                            self.settings.language == Language::Es,
+                                            None,
+                                            Vec2::new(82.0, 26.0),
+                                            s,
+                                        )
+                                        .clicked()
+                                        {
+                                            self.settings.language = Language::Es;
+                                            changed = true;
                                         }
-                                    }
-                                });
-                                ui.horizontal(|ui| {
-                                    ui.label(tr.setting_obs_theme);
-                                    for (theme, label) in [
-                                        (ObsOverlayTheme::Neon, "Neon"),
-                                        (ObsOverlayTheme::Minimal, "Minimal"),
-                                        (ObsOverlayTheme::Compact, "Compact"),
-                                    ] {
-                                        if ui
-                                            .selectable_value(
-                                                &mut self.settings.obs_overlay_theme,
+                                    });
+
+                                    ui.add_space(4.0);
+                                    ui.label(
+                                        RichText::new(tr.theme_group_styled.to_uppercase())
+                                            .color(s.text_muted)
+                                            .size(10.5)
+                                            .strong(),
+                                    );
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                                        for (theme, title, sub) in [
+                                            (
+                                                UiTheme::FrutigerAero,
+                                                theme_display_name(UiTheme::FrutigerAero),
+                                                tr.theme_sub_aero,
+                                            ),
+                                            (
+                                                UiTheme::FrutigerAquaNight,
+                                                theme_display_name(UiTheme::FrutigerAquaNight),
+                                                tr.theme_sub_aqua_night,
+                                            ),
+                                            (
+                                                UiTheme::FrostedAurora,
+                                                theme_display_name(UiTheme::FrostedAurora),
+                                                tr.theme_sub_aurora,
+                                            ),
+                                        ] {
+                                            if draw_theme_preview_card(
+                                                ui,
                                                 theme,
-                                                label,
+                                                title,
+                                                sub,
+                                                self.settings.ui_theme == theme,
+                                                s,
+                                            ) {
+                                                self.settings.ui_theme = theme;
+                                                apply_visuals(ctx, spec_for(theme));
+                                                changed = true;
+                                            }
+                                        }
+                                    });
+
+                                    ui.add_space(4.0);
+                                    ui.label(
+                                        RichText::new(tr.theme_group_classic.to_uppercase())
+                                            .color(s.text_muted)
+                                            .size(10.5)
+                                            .strong(),
+                                    );
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                                        for (theme, title, sub) in [
+                                            (
+                                                UiTheme::NeonViolet,
+                                                theme_display_name(UiTheme::NeonViolet),
+                                                tr.theme_sub_studio,
+                                            ),
+                                            (
+                                                UiTheme::MidnightSlate,
+                                                theme_display_name(UiTheme::MidnightSlate),
+                                                tr.theme_sub_slate,
+                                            ),
+                                            (
+                                                UiTheme::CyberEmerald,
+                                                theme_display_name(UiTheme::CyberEmerald),
+                                                tr.theme_sub_emerald,
+                                            ),
+                                            (
+                                                UiTheme::HighContrast,
+                                                theme_display_name(UiTheme::HighContrast),
+                                                tr.theme_sub_contrast,
+                                            ),
+                                        ] {
+                                            if draw_theme_preview_card(
+                                                ui,
+                                                theme,
+                                                title,
+                                                sub,
+                                                self.settings.ui_theme == theme,
+                                                s,
+                                            ) {
+                                                self.settings.ui_theme = theme;
+                                                apply_visuals(ctx, spec_for(theme));
+                                                changed = true;
+                                            }
+                                        }
+                                    });
+
+                                    ui.add_space(4.0);
+                                    ui.separator();
+
+                                    if ui
+                                        .checkbox(
+                                            &mut self.settings.compact_mode,
+                                            tr.setting_compact_mode,
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
+                                    }
+
+                                    if ui
+                                        .checkbox(
+                                            &mut self.settings.always_on_top,
+                                            tr.setting_always_on_top,
+                                        )
+                                        .changed()
+                                    {
+                                        let level = if self.settings.always_on_top {
+                                            egui::WindowLevel::AlwaysOnTop
+                                        } else {
+                                            egui::WindowLevel::Normal
+                                        };
+                                        ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
+                                        changed = true;
+                                    }
+
+                                    ui.horizontal(|ui| {
+                                        ui.label(tr.setting_opacity);
+                                        if ui
+                                            .add(
+                                                egui::Slider::new(
+                                                    &mut self.settings.opacity,
+                                                    0.2..=1.0,
+                                                )
+                                                .step_by(0.05),
                                             )
                                             .changed()
                                         {
+                                            self.pending_opacity_apply = true;
                                             changed = true;
                                         }
-                                    }
-                                });
-                                ui.horizontal(|ui| {
-                                    ui.label(tr.setting_font_size);
-                                    if ui
-                                        .add(
-                                            egui::DragValue::new(
-                                                &mut self.settings.obs_overlay_font_size,
-                                            )
-                                            .range(12..=32)
-                                            .suffix("px"),
-                                        )
-                                        .changed()
-                                    {
-                                        changed = true;
-                                    }
-                                    ui.label(tr.setting_obs_fade);
-                                    if ui
-                                        .add(
-                                            egui::DragValue::new(
-                                                &mut self.settings.obs_overlay_fade_secs,
-                                            )
-                                            .range(0..=300)
-                                            .suffix("s"),
-                                        )
-                                        .changed()
-                                    {
-                                        changed = true;
-                                    }
-                                });
-                                ui.horizontal(|ui| {
+                                    });
+                                }
+                                SettingsTab::Chat => {
                                     if ui
                                         .checkbox(
-                                            &mut self.settings.obs_overlay_show_badges,
-                                            tr.setting_obs_badges,
-                                        )
-                                        .changed()
-                                    {
-                                        changed = true;
-                                    }
-                                    if ui
-                                        .checkbox(
-                                            &mut self.settings.obs_overlay_show_timestamps,
+                                            &mut self.settings.show_timestamps,
                                             tr.setting_show_timestamps,
                                         )
                                         .changed()
                                     {
                                         changed = true;
                                     }
-                                });
-                                if let Some(ref handle) = self.obs_overlay {
-                                    let url = handle.url_with_settings(&self.settings);
-                                    ui.label(RichText::new(url).color(LIVE_GREEN).size(10.5));
-                                }
-                            });
-                            if obs_changed {
-                                self.sync_obs_overlay();
-                            }
-                            if let Some(ref err) = self.obs_error {
-                                ui.label(RichText::new(err).color(LIVE_RED).size(11.5));
-                            }
 
-                            if !self.settings.muted_users.is_empty() {
-                                ui.separator();
-                                ui.label(format!(
-                                    "{} ({}):",
-                                    tr.setting_muted_users,
-                                    self.settings.muted_users.len()
-                                ));
-                                let mut to_unmute: Option<String> = None;
-                                ui.horizontal_wrapped(|ui| {
-                                    for muted in &self.settings.muted_users {
-                                        egui::Frame::none()
-                                            .fill(p.bg_card)
-                                            .rounding(Rounding::same(8.0))
-                                            .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                                            .inner_margin(egui::Margin::symmetric(6.0, 2.0))
-                                            .show(ui, |ui| {
-                                                ui.horizontal(|ui| {
-                                                    ui.label(
-                                                        RichText::new(muted)
-                                                            .color(p.text_primary)
-                                                            .size(11.5),
-                                                    );
-                                                    if ui
-                                                        .small_button(
-                                                            RichText::new("×").color(p.text_muted),
-                                                        )
-                                                        .clicked()
-                                                    {
-                                                        to_unmute = Some(muted.clone());
-                                                    }
-                                                });
-                                            });
+                                    if ui
+                                        .checkbox(
+                                            &mut self.settings.ignore_bot_commands,
+                                            tr.setting_ignore_bot_cmds,
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
                                     }
-                                });
-                                if let Some(u) = to_unmute {
-                                    self.settings.muted_users.retain(|m| m != &u);
-                                    changed = true;
+
+                                    if ui
+                                        .checkbox(
+                                            &mut self.settings.animate_emotes,
+                                            tr.setting_animate_emotes,
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
+                                    }
+
+                                    ui.horizontal(|ui| {
+                                        ui.label(tr.setting_font_size);
+                                        if ui
+                                            .add(egui::Slider::new(
+                                                &mut self.settings.font_size,
+                                                11.0..=24.0,
+                                            ))
+                                            .changed()
+                                        {
+                                            changed = true;
+                                        }
+                                    });
+
+                                    ui.separator();
+                                    ui.label(tr.setting_highlight_words);
+                                    if ui
+                                        .add(
+                                            egui::TextEdit::singleline(
+                                                &mut self.settings.highlight_words,
+                                            )
+                                            .desired_width(f32::INFINITY)
+                                            .margin(egui::Margin::symmetric(10.0, 7.0)),
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
+                                    }
+
+                                    if !self.settings.muted_users.is_empty() {
+                                        ui.separator();
+                                        ui.label(format!(
+                                            "{} ({}):",
+                                            tr.setting_muted_users,
+                                            self.settings.muted_users.len()
+                                        ));
+                                        let mut to_unmute: Option<String> = None;
+                                        ui.horizontal_wrapped(|ui| {
+                                            for muted in &self.settings.muted_users {
+                                                egui::Frame::none()
+                                                    .fill(s.bg_card)
+                                                    .rounding(Rounding::same(8.0))
+                                                    .stroke(Stroke::new(1.0_f32, s.border_subtle))
+                                                    .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                                                    .show(ui, |ui| {
+                                                        ui.horizontal(|ui| {
+                                                            ui.label(
+                                                                RichText::new(muted)
+                                                                    .color(s.text_primary)
+                                                                    .size(11.5),
+                                                            );
+                                                            if ui
+                                                                .small_button(
+                                                                    RichText::new("×")
+                                                                        .color(s.text_muted),
+                                                                )
+                                                                .clicked()
+                                                            {
+                                                                to_unmute = Some(muted.clone());
+                                                            }
+                                                        });
+                                                    });
+                                            }
+                                        });
+                                        if let Some(u) = to_unmute {
+                                            self.settings.muted_users.retain(|m| m != &u);
+                                            changed = true;
+                                        }
+                                    }
+                                }
+                                SettingsTab::Tts => {
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .checkbox(
+                                                &mut self.settings.tts_enabled,
+                                                tr.setting_tts_enable,
+                                            )
+                                            .changed()
+                                        {
+                                            changed = true;
+                                        }
+                                        if self.settings.tts_enabled
+                                            && ui.small_button(tr.btn_tts_stop).clicked()
+                                        {
+                                            self.tts.stop();
+                                        }
+                                    });
+                                    ui.add_enabled_ui(self.settings.tts_enabled, |ui| {
+                                        if ui
+                                            .checkbox(
+                                                &mut self.settings.tts_donations_only,
+                                                tr.setting_tts_donations_only,
+                                            )
+                                            .changed()
+                                        {
+                                            changed = true;
+                                        }
+                                        ui.horizontal(|ui| {
+                                            ui.label(tr.setting_tts_rate);
+                                            if ui
+                                                .add(
+                                                    egui::Slider::new(
+                                                        &mut self.settings.tts_rate,
+                                                        0.5..=2.0,
+                                                    )
+                                                    .step_by(0.1)
+                                                    .suffix("x"),
+                                                )
+                                                .changed()
+                                            {
+                                                self.tts.set_rate(self.settings.tts_rate);
+                                                changed = true;
+                                            }
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.label(tr.setting_tts_volume);
+                                            if ui
+                                                .add(
+                                                    egui::Slider::new(
+                                                        &mut self.settings.tts_volume,
+                                                        0.0..=1.0,
+                                                    )
+                                                    .step_by(0.05),
+                                                )
+                                                .changed()
+                                            {
+                                                self.tts.set_volume(self.settings.tts_volume);
+                                                changed = true;
+                                            }
+                                        });
+                                    });
+                                }
+                                SettingsTab::Obs => {
+                                    let mut obs_changed = false;
+                                    if ui
+                                        .checkbox(
+                                            &mut self.settings.obs_overlay_enabled,
+                                            tr.setting_obs_overlay,
+                                        )
+                                        .changed()
+                                    {
+                                        changed = true;
+                                        obs_changed = true;
+                                    }
+                                    ui.add_enabled_ui(self.settings.obs_overlay_enabled, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.label(tr.setting_obs_port);
+                                            if ui
+                                                .add(
+                                                    egui::DragValue::new(
+                                                        &mut self.settings.obs_overlay_port,
+                                                    )
+                                                    .range(1024..=65535),
+                                                )
+                                                .changed()
+                                            {
+                                                changed = true;
+                                                obs_changed = true;
+                                            }
+                                            if let Some(ref handle) = self.obs_overlay {
+                                                let url = handle.url_with_settings(&self.settings);
+                                                if ui.small_button(tr.btn_copy_url).clicked() {
+                                                    ctx.copy_text(url);
+                                                }
+                                                if ui.small_button(tr.btn_obs_test).clicked() {
+                                                    handle.send_test_message();
+                                                }
+                                            }
+                                        });
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.label(tr.setting_obs_theme);
+                                            for (theme, label) in [
+                                                (ObsOverlayTheme::Neon, "Neon"),
+                                                (ObsOverlayTheme::Minimal, "Minimal"),
+                                                (ObsOverlayTheme::Compact, "Compact"),
+                                                (ObsOverlayTheme::FrutigerAero, "Frutiger Aero"),
+                                            ] {
+                                                if styled_secondary_button(
+                                                    ui,
+                                                    label,
+                                                    self.settings.obs_overlay_theme == theme,
+                                                    None,
+                                                    Vec2::new(66.0, 26.0),
+                                                    s,
+                                                )
+                                                .clicked()
+                                                {
+                                                    self.settings.obs_overlay_theme = theme;
+                                                    changed = true;
+                                                }
+                                            }
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.label(tr.setting_font_size);
+                                            if ui
+                                                .add(
+                                                    egui::DragValue::new(
+                                                        &mut self.settings.obs_overlay_font_size,
+                                                    )
+                                                    .range(12..=32)
+                                                    .suffix("px"),
+                                                )
+                                                .changed()
+                                            {
+                                                changed = true;
+                                            }
+                                            ui.label(tr.setting_obs_fade);
+                                            if ui
+                                                .add(
+                                                    egui::DragValue::new(
+                                                        &mut self.settings.obs_overlay_fade_secs,
+                                                    )
+                                                    .range(0..=300)
+                                                    .suffix("s"),
+                                                )
+                                                .changed()
+                                            {
+                                                changed = true;
+                                            }
+                                        });
+                                        ui.horizontal(|ui| {
+                                            if ui
+                                                .checkbox(
+                                                    &mut self.settings.obs_overlay_show_badges,
+                                                    tr.setting_obs_badges,
+                                                )
+                                                .changed()
+                                            {
+                                                changed = true;
+                                            }
+                                            if ui
+                                                .checkbox(
+                                                    &mut self.settings.obs_overlay_show_timestamps,
+                                                    tr.setting_show_timestamps,
+                                                )
+                                                .changed()
+                                            {
+                                                changed = true;
+                                            }
+                                        });
+                                        if let Some(ref handle) = self.obs_overlay {
+                                            let url = handle.url_with_settings(&self.settings);
+                                            ui.label(
+                                                RichText::new(url)
+                                                    .color(s.live_green)
+                                                    .monospace()
+                                                    .size(10.5),
+                                            );
+                                        }
+                                    });
+                                    if obs_changed {
+                                        self.sync_obs_overlay();
+                                    }
+                                    if let Some(ref err) = self.obs_error {
+                                        ui.label(RichText::new(err).color(LIVE_RED).size(11.5));
+                                    }
                                 }
                             }
                         });
@@ -2535,14 +2824,14 @@ impl eframe::App for MultiChatApp {
 impl MultiChatApp {
     fn render_stats_view(&mut self, ui: &mut egui::Ui) {
         let tr = strings(self.settings.language);
-        let p = palette_for(self.settings.ui_theme);
+        let s = spec_for(self.settings.ui_theme);
         egui::ScrollArea::vertical()
             .auto_shrink([false; 2])
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(tr.stats_title)
-                            .color(p.text_primary)
+                            .color(s.text_primary)
                             .size(20.0)
                             .strong(),
                     );
@@ -2553,12 +2842,12 @@ impl MultiChatApp {
                                 has_msgs,
                                 egui::Button::new(
                                     RichText::new(tr.btn_export_json)
-                                        .color(p.text_primary)
+                                        .color(s.text_primary)
                                         .size(12.0),
                                 )
-                                .fill(p.bg_card)
-                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                                .rounding(Rounding::same(8.0)),
+                                .fill(s.bg_card)
+                                .stroke(Stroke::new(1.0_f32, s.border_subtle))
+                                .rounding(Rounding::same(s.button_rounding)),
                             )
                             .clicked()
                         {
@@ -2579,12 +2868,12 @@ impl MultiChatApp {
                                 has_msgs,
                                 egui::Button::new(
                                     RichText::new(tr.btn_export_txt)
-                                        .color(p.text_primary)
+                                        .color(s.text_primary)
                                         .size(12.0),
                                 )
-                                .fill(p.bg_card)
-                                .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                                .rounding(Rounding::same(8.0)),
+                                .fill(s.bg_card)
+                                .stroke(Stroke::new(1.0_f32, s.border_subtle))
+                                .rounding(Rounding::same(s.button_rounding)),
                             )
                             .clicked()
                         {
@@ -2606,7 +2895,7 @@ impl MultiChatApp {
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new(msg)
-                            .color(if ok { LIVE_GREEN } else { LIVE_RED })
+                            .color(if ok { s.live_green } else { LIVE_RED })
                             .size(12.0),
                     );
                 }
@@ -2639,17 +2928,17 @@ impl MultiChatApp {
                         (
                             tr.stats_total_msgs,
                             format!("{}", self.total_messages_seen),
-                            p.accent,
+                            s.accent,
                         ),
                         (
                             tr.stats_msgs_per_min,
                             format!("{msgs_per_min:.1}"),
-                            Color32::from_rgb(0x38, 0xBD, 0xF8),
+                            Color32::from_rgb(0x02, 0x84, 0xC7),
                         ),
                         (
                             tr.stats_unique_chatters,
                             format!("{unique_chatters}"),
-                            LIVE_GREEN,
+                            s.live_green,
                         ),
                         (
                             tr.stats_donations,
@@ -2659,9 +2948,9 @@ impl MultiChatApp {
                     ];
                     for (title, val, col) in kpis {
                         let resp = egui::Frame::none()
-                            .fill(p.bg_card)
-                            .rounding(Rounding::same(10.0))
-                            .stroke(Stroke::new(1.0_f32, p.border_hairline))
+                            .fill(s.bg_card)
+                            .rounding(Rounding::same(s.card_rounding))
+                            .stroke(Stroke::new(1.0_f32, s.border_hairline))
                             .inner_margin(egui::Margin::symmetric(14.0, 12.0))
                             .show(ui, |ui| {
                                 ui.set_width(card_w - 28.0);
@@ -2669,13 +2958,13 @@ impl MultiChatApp {
                                     ui.horizontal(|ui| {
                                         draw_status_dot(ui, col, 6.5);
                                         ui.label(
-                                            RichText::new(title).color(p.text_muted).size(11.5),
+                                            RichText::new(title).color(s.text_muted).size(11.5),
                                         );
                                     });
                                     ui.add_space(6.0);
                                     ui.label(
                                         RichText::new(val)
-                                            .color(p.text_primary)
+                                            .color(s.text_primary)
                                             .monospace()
                                             .size(23.0)
                                             .strong(),
@@ -2683,11 +2972,12 @@ impl MultiChatApp {
                                 });
                             });
                         let rect = resp.response.rect;
+                        paint_glass_chrome(ui.painter(), rect, s.card_rounding, s);
                         let top_line = egui::Rect::from_min_max(
                             egui::pos2(rect.min.x + 12.0, rect.min.y),
-                            egui::pos2(rect.min.x + 48.0, rect.min.y + 2.0),
+                            egui::pos2(rect.max.x - 12.0, rect.min.y + 2.5),
                         );
-                        ui.painter().rect_filled(top_line, Rounding::same(1.0), col);
+                        ui.painter().rect_filled(top_line, Rounding::same(1.5), col);
                     }
                 });
 
@@ -2698,16 +2988,16 @@ impl MultiChatApp {
                 let kick_count = self.platform_msg_count(Platform::Kick);
                 let buffered_total = (tw_count + yt_count + kick_count).max(1) as f32;
 
-                egui::Frame::none()
-                    .fill(p.bg_card)
-                    .rounding(Rounding::same(10.0))
-                    .stroke(Stroke::new(1.0_f32, p.border_hairline))
+                let dist_resp = egui::Frame::none()
+                    .fill(s.bg_card)
+                    .rounding(Rounding::same(s.card_rounding))
+                    .stroke(Stroke::new(1.0_f32, s.border_hairline))
                     .inner_margin(egui::Margin::same(14.0))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.label(
                             RichText::new(tr.stats_platform_dist)
-                                .color(p.text_primary)
+                                .color(s.text_primary)
                                 .size(13.5)
                                 .strong(),
                         );
@@ -2719,7 +3009,7 @@ impl MultiChatApp {
                             egui::Sense::hover(),
                         );
                         let painter = ui.painter();
-                        painter.rect_filled(rect, Rounding::same(5.0), p.bg_input);
+                        painter.rect_filled(rect, Rounding::same(5.0), s.bg_input);
 
                         if tw_count + yt_count + kick_count > 0 {
                             let mut cursor_x = rect.min.x;
@@ -2765,19 +3055,20 @@ impl MultiChatApp {
                                 draw_status_dot(ui, platform_color(platform), 7.0);
                                 ui.label(
                                     RichText::new(format!("{name}: {count} ({pct:.0}%)"))
-                                        .color(p.text_secondary)
+                                        .color(s.text_secondary)
                                         .size(12.0),
                                 );
                                 ui.add_space(14.0);
                             }
                         });
                     });
+                paint_glass_chrome(ui.painter(), dist_resp.response.rect, s.card_rounding, s);
 
                 ui.add_space(16.0);
 
                 let mut top_chatters: Vec<(Platform, String, usize)> = chatter_counts
                     .into_iter()
-                    .map(|((p, _), (display, count))| (p, display, count))
+                    .map(|((pf, _), (display, count))| (pf, display, count))
                     .collect();
                 top_chatters.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
                 top_chatters.truncate(5);
@@ -2786,15 +3077,15 @@ impl MultiChatApp {
                     let max_chatter = top_chatters.first().map(|c| c.2).unwrap_or(1).max(1) as f32;
                     ui.label(
                         RichText::new(tr.stats_top_chatters)
-                            .color(p.text_primary)
+                            .color(s.text_primary)
                             .size(14.0)
                             .strong(),
                     );
                     ui.add_space(8.0);
-                    egui::Frame::none()
-                        .fill(p.bg_card)
-                        .rounding(Rounding::same(10.0))
-                        .stroke(Stroke::new(1.0_f32, p.border_hairline))
+                    let top_resp = egui::Frame::none()
+                        .fill(s.bg_card)
+                        .rounding(Rounding::same(s.card_rounding))
+                        .stroke(Stroke::new(1.0_f32, s.border_hairline))
                         .inner_margin(egui::Margin::symmetric(12.0, 8.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
@@ -2805,24 +3096,29 @@ impl MultiChatApp {
                                 ui.horizontal(|ui| {
                                     ui.label(
                                         RichText::new(format!("#{}", idx + 1))
-                                            .color(p.text_muted)
+                                            .color(s.text_muted)
                                             .monospace()
                                             .size(11.5)
                                             .strong(),
                                     );
-                                    draw_platform_badge(ui, *platform, 9.0);
+                                    draw_platform_badge(ui, *platform, 9.0, s);
                                     ui.label(
                                         RichText::new(name)
-                                            .color(p.text_primary)
+                                            .color(s.text_primary)
                                             .size(12.5)
                                             .strong(),
                                     );
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
+                                            let unit = if *count == 1 {
+                                                tr.stats_msg_singular
+                                            } else {
+                                                tr.stats_msg_plural
+                                            };
                                             ui.label(
-                                                RichText::new(format!("{count} msgs"))
-                                                    .color(p.text_secondary)
+                                                RichText::new(format!("{count} {unit}"))
+                                                    .color(s.text_secondary)
                                                     .monospace()
                                                     .size(11.5),
                                             );
@@ -2836,7 +3132,7 @@ impl MultiChatApp {
                                             ui.painter().rect_filled(
                                                 bar_rect,
                                                 Rounding::same(3.0),
-                                                p.bg_input,
+                                                s.bg_input,
                                             );
                                             let fill_rect = egui::Rect::from_min_max(
                                                 bar_rect.min,
@@ -2855,6 +3151,7 @@ impl MultiChatApp {
                                 });
                             }
                         });
+                    paint_glass_chrome(ui.painter(), top_resp.response.rect, s.card_rounding, s);
                     ui.add_space(16.0);
                 }
 
@@ -2864,62 +3161,106 @@ impl MultiChatApp {
                         tr.stats_connected_streams,
                         self.streams.len()
                     ))
-                    .color(p.text_primary)
+                    .color(s.text_primary)
                     .size(14.0)
                     .strong(),
                 );
                 ui.add_space(8.0);
                 if !self.streams.is_empty() {
-                    egui::Frame::none()
-                        .fill(p.bg_card)
-                        .rounding(Rounding::same(10.0))
-                        .stroke(Stroke::new(1.0_f32, p.border_hairline))
+                    let streams_resp = egui::Frame::none()
+                        .fill(s.bg_card)
+                        .rounding(Rounding::same(s.card_rounding))
+                        .stroke(Stroke::new(1.0_f32, s.border_hairline))
                         .inner_margin(egui::Margin::symmetric(12.0, 8.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            for (idx, s) in self.streams.iter().enumerate() {
+                            for (idx, st) in self.streams.iter().enumerate() {
                                 if idx > 0 {
                                     ui.add_space(5.0);
                                 }
-                                let status_col = match s.status {
-                                    StreamStatus::Connected => LIVE_GREEN,
+                                let status_col = match st.status {
+                                    StreamStatus::Connected => s.live_green,
                                     StreamStatus::Connecting => GOLD_ACCENT,
                                     StreamStatus::Error(_) => LIVE_RED,
-                                    StreamStatus::Disconnected => p.text_muted,
+                                    StreamStatus::Disconnected => s.text_muted,
                                 };
                                 ui.horizontal(|ui| {
                                     draw_status_dot(ui, status_col, 6.5);
-                                    draw_platform_badge(ui, s.platform, 9.0);
+                                    draw_platform_badge(ui, st.platform, 9.0, s);
                                     ui.label(
-                                        RichText::new(&s.channel_name)
-                                            .color(p.text_primary)
+                                        RichText::new(&st.channel_name)
+                                            .color(s.text_primary)
                                             .size(12.5)
                                             .strong(),
                                     );
-                                    ui.label(RichText::new(&s.url).color(p.text_muted).size(11.5));
+                                    ui.label(RichText::new(&st.url).color(s.text_muted).size(11.5));
                                 });
                             }
                         });
+                    paint_glass_chrome(
+                        ui.painter(),
+                        streams_resp.response.rect,
+                        s.card_rounding,
+                        s,
+                    );
                 }
             });
     }
 }
 
-fn draw_modal_header(ui: &mut egui::Ui, title: &str, p: ThemePalette) -> bool {
+fn theme_display_name(theme: UiTheme) -> &'static str {
+    match theme {
+        UiTheme::NeonViolet => "Neon Violet",
+        UiTheme::MidnightSlate => "Midnight Slate",
+        UiTheme::CyberEmerald => "Cyber Emerald",
+        UiTheme::HighContrast => "High Contrast",
+        UiTheme::FrutigerAero => "Frutiger Aero",
+        UiTheme::FrutigerAquaNight => "Aqua Night",
+        UiTheme::FrostedAurora => "Frosted Aurora",
+    }
+}
+
+fn draw_icon_button(ui: &mut egui::Ui, icon: NavIcon, tooltip: &str, s: ThemeSpec) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(24.0), egui::Sense::click());
+    let bg = if resp.hovered() {
+        s.bg_hover
+    } else {
+        s.bg_card
+    };
+    ui.painter().rect_filled(rect, Rounding::same(6.0), bg);
+    ui.painter().rect_stroke(
+        rect,
+        Rounding::same(6.0),
+        Stroke::new(1.0_f32, s.border_hairline),
+    );
+    paint_vector_icon(
+        ui.painter(),
+        rect,
+        icon,
+        if resp.hovered() {
+            s.text_primary
+        } else {
+            s.text_muted
+        },
+    );
+    resp.on_hover_text(tooltip).clicked()
+}
+
+fn draw_modal_header(ui: &mut egui::Ui, title: &str, s: ThemeSpec) -> bool {
     let mut closed = false;
     ui.horizontal(|ui| {
         ui.label(
             RichText::new(title)
-                .color(p.text_primary)
+                .color(s.text_primary)
                 .size(16.0)
                 .strong(),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
                 .add(
-                    egui::Button::new(RichText::new("×").color(p.text_muted).size(15.0))
-                        .fill(p.bg_card)
-                        .stroke(Stroke::new(1.0_f32, p.border_hairline))
+                    egui::Button::new(RichText::new("×").color(s.text_muted).size(15.0))
+                        .fill(s.bg_card)
+                        .stroke(Stroke::new(1.0_f32, s.border_hairline))
                         .rounding(Rounding::same(6.0))
                         .min_size(Vec2::splat(24.0)),
                 )
@@ -2934,82 +3275,91 @@ fn draw_modal_header(ui: &mut egui::Ui, title: &str, p: ThemePalette) -> bool {
     closed
 }
 
-fn draw_sidebar_nav_item(ui: &mut egui::Ui, label: &str, active: bool, p: ThemePalette) -> bool {
-    let desired = Vec2::new(ui.available_width(), 34.0);
+fn draw_sidebar_nav_item(
+    ui: &mut egui::Ui,
+    icon: NavIcon,
+    label: &str,
+    active: bool,
+    compact: bool,
+    s: ThemeSpec,
+) -> bool {
+    let desired = Vec2::new(ui.available_width(), 36.0);
     let (rect, resp) = ui.allocate_exact_size(desired, egui::Sense::click());
+    let r = s.button_rounding.max(8.0);
     let bg = if active {
-        p.accent_soft
+        if s.style == SurfaceStyle::FrutigerAero {
+            s.accent
+        } else {
+            s.accent_soft
+        }
     } else if resp.hovered() {
-        p.bg_hover
+        s.bg_hover
     } else {
         Color32::TRANSPARENT
     };
     if bg != Color32::TRANSPARENT {
-        ui.painter().rect_filled(rect, Rounding::same(8.0), bg);
+        ui.painter().rect_filled(rect, Rounding::same(r), bg);
+        if active && s.style == SurfaceStyle::FrutigerAero {
+            let gloss = egui::Rect::from_min_max(
+                egui::pos2(rect.min.x + 3.0, rect.min.y + 1.5),
+                egui::pos2(rect.max.x - 3.0, rect.min.y + rect.height() * 0.50),
+            );
+            crate::theme::paint_vertical_gradient(
+                ui.painter(),
+                gloss,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 108),
+                Color32::from_rgba_unmultiplied(255, 255, 255, 14),
+            );
+        }
     }
     if active {
         ui.painter().rect_stroke(
             rect,
-            Rounding::same(8.0),
-            Stroke::new(1.0_f32, p.border_subtle),
+            Rounding::same(r),
+            Stroke::new(
+                1.0_f32,
+                if s.style == SurfaceStyle::FrutigerAero {
+                    s.accent_bottom
+                } else {
+                    s.border_subtle
+                },
+            ),
         );
-        let indicator = egui::Rect::from_min_max(
-            egui::pos2(rect.min.x + 3.0, rect.min.y + 8.0),
-            egui::pos2(rect.min.x + 6.0, rect.max.y - 8.0),
-        );
-        ui.painter()
-            .rect_filled(indicator, Rounding::same(2.0), p.accent);
+        if s.style != SurfaceStyle::FrutigerAero {
+            let indicator = egui::Rect::from_min_max(
+                egui::pos2(rect.min.x + 3.0, rect.min.y + 8.0),
+                egui::pos2(rect.min.x + 6.0, rect.max.y - 8.0),
+            );
+            ui.painter()
+                .rect_filled(indicator, Rounding::same(2.0), s.accent);
+        }
     }
-    let text_color = if active || resp.hovered() {
-        p.text_primary
+    let fg_color = if active && s.style == SurfaceStyle::FrutigerAero {
+        s.accent_text
+    } else if active || resp.hovered() {
+        s.text_primary
     } else {
-        p.text_muted
+        s.text_muted
     };
+
+    if compact {
+        paint_vector_icon(ui.painter(), rect, icon, fg_color);
+        return resp.on_hover_text(label).clicked();
+    }
+
+    let icon_rect = egui::Rect::from_center_size(
+        egui::pos2(rect.min.x + 21.0, rect.center().y),
+        Vec2::splat(18.0),
+    );
+    paint_vector_icon(ui.painter(), icon_rect, icon, fg_color);
     ui.painter().text(
-        egui::pos2(rect.min.x + 14.0, rect.center().y),
+        egui::pos2(rect.min.x + 36.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         label,
         egui::FontId::proportional(13.0),
-        text_color,
+        fg_color,
     );
     resp.clicked()
-}
-
-fn draw_platform_badge(ui: &mut egui::Ui, platform: Platform, size: f32) {
-    let p_col = platform_color(platform);
-    let fg = match platform {
-        Platform::Twitch => Color32::from_rgb(0xC4, 0xB5, 0xFD),
-        Platform::YouTube => Color32::from_rgb(0xFC, 0xA5, 0xA5),
-        Platform::Kick => Color32::from_rgb(0x86, 0xEF, 0xAC),
-    };
-    let bg = Color32::from_rgba_unmultiplied(p_col.r(), p_col.g(), p_col.b(), 42);
-    egui::Frame::none()
-        .fill(bg)
-        .rounding(Rounding::same(4.0))
-        .stroke(Stroke::new(
-            1.0_f32,
-            Color32::from_rgba_unmultiplied(p_col.r(), p_col.g(), p_col.b(), 110),
-        ))
-        .inner_margin(egui::Margin::symmetric(5.0, 1.0))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(platform.short_label())
-                    .color(fg)
-                    .strong()
-                    .size(size),
-            );
-        });
-}
-
-fn draw_role_pill(ui: &mut egui::Ui, label: &str, color: Color32, size: f32) {
-    let bg = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 30);
-    egui::Frame::none()
-        .fill(bg)
-        .rounding(Rounding::same(4.0))
-        .inner_margin(egui::Margin::symmetric(4.5, 1.0))
-        .show(ui, |ui| {
-            ui.label(RichText::new(label).color(color).strong().size(size));
-        });
 }
 
 fn draw_status_dot(ui: &mut egui::Ui, color: Color32, diameter: f32) -> egui::Response {

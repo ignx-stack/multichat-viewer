@@ -54,6 +54,50 @@
     border-radius: 6px;
     line-height: 1.25;
   }
+  body.theme-frutiger_aero .row {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, rgba(245, 252, 255, 0.90) 0%, rgba(212, 240, 255, 0.84) 100%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(56, 178, 232, 0.72);
+    border-left: 4px solid #0284c7;
+    border-radius: 13px;
+    padding: 9px 13px;
+    color: #0a2540;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 14px rgba(3, 61, 102, 0.24);
+  }
+  body.theme-frutiger_aero .row::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 1px;
+    height: 46%;
+    border-radius: 11px 11px 4px 4px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.08) 100%);
+    pointer-events: none;
+  }
+  body.theme-frutiger_aero .row.platform-twitch { border-left-color: #7c3aed; }
+  body.theme-frutiger_aero .row.platform-youtube { border-left-color: #dc2626; }
+  body.theme-frutiger_aero .row.platform-kick { border-left-color: #16a34a; }
+  body.theme-frutiger_aero .row.donation {
+    background: linear-gradient(180deg, rgba(255, 251, 235, 0.95) 0%, rgba(254, 230, 152, 0.90) 100%);
+    border-color: rgba(217, 119, 6, 0.85);
+    border-left: 4px solid #d97706;
+  }
+  body.theme-frutiger_aero .ts { color: #3c698e; }
+  body.theme-frutiger_aero .badge.twitch { background: linear-gradient(180deg, #9d74fa, #6d28d9); border-color: #5b21b6; color: #ffffff; text-shadow: none; }
+  body.theme-frutiger_aero .badge.youtube { background: linear-gradient(180deg, #f87171, #dc2626); border-color: #b91c1c; color: #ffffff; text-shadow: none; }
+  body.theme-frutiger_aero .badge.kick { background: linear-gradient(180deg, #4ade80, #16a34a); border-color: #15803d; color: #ffffff; text-shadow: none; }
+  body.theme-frutiger_aero .role.host { background: #b45309; color: #ffffff; text-shadow: none; }
+  body.theme-frutiger_aero .role.mod { background: #15803d; color: #ffffff; text-shadow: none; }
+  body.theme-frutiger_aero .donation-note {
+    background: linear-gradient(180deg, #d97706, #b45309);
+    color: #ffffff;
+    text-shadow: none;
+  }
   .row.fading {
     opacity: 0;
     transform: translateY(-4px);
@@ -136,8 +180,22 @@
   const showTs = params.get("ts") === "1";
 
   document.documentElement.style.setProperty("--chat-font-size", fontPx + "px");
-  if (theme === "minimal" || theme === "compact") {
+  if (theme === "minimal" || theme === "compact" || theme === "frutiger_aero") {
     document.body.classList.add("theme-" + theme);
+  }
+  const isLightTheme = theme === "frutiger_aero";
+
+  function readableAuthorColor(hex) {
+    if (!HEX_COLOR_RE.test(hex || "")) return isLightTheme ? "#0369a1" : "#60a5fa";
+    if (!isLightTheme) return hex;
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (luma <= 122) return hex;
+    const scale = Math.max(0.32, Math.min(1, 122 / luma));
+    const toHex = (v) => Math.round(v * scale).toString(16).padStart(2, "0");
+    return "#" + toHex(r) + toHex(g) + toHex(b);
   }
 
   const feed = document.getElementById("feed");
@@ -180,7 +238,7 @@
 
     const author = document.createElement("span");
     author.className = "author";
-    author.style.color = HEX_COLOR_RE.test(msg.author_color || "") ? msg.author_color : "#60a5fa";
+    author.style.color = readableAuthorColor(msg.author_color);
     author.textContent = msg.author_name;
     row.appendChild(author);
 

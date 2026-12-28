@@ -55,17 +55,36 @@ pub fn parse_hex_color(hex: &str) -> Color32 {
     Color32::from_rgb(0x60, 0xA5, 0xFA)
 }
 
-/// Parses an author hex color and lifts overly dark tones for dark-background readability.
-pub fn readable_author_color(hex: &str) -> Color32 {
+/// Parses an author hex color and adjusts luminance for readability against
+/// either dark or light backgrounds.
+pub fn readable_author_color_for_bg(hex: &str, light_bg: bool) -> Color32 {
     let c = parse_hex_color(hex);
     let luma = 0.2126 * (c.r() as f32) + 0.7152 * (c.g() as f32) + 0.0722 * (c.b() as f32);
-    const MIN_LUMA: f32 = 128.0;
-    if luma >= MIN_LUMA {
-        return c;
+    if light_bg {
+        const MAX_LUMA: f32 = 122.0;
+        if luma <= MAX_LUMA {
+            return c;
+        }
+        // Darken overly bright author colors (e.g. neon green, yellow) on light surfaces
+        // while preserving hue saturation.
+        let scale = (MAX_LUMA / luma).clamp(0.32, 1.0);
+        let darken = |ch: u8| -> u8 { (ch as f32 * scale).round().clamp(0.0, 255.0) as u8 };
+        Color32::from_rgb(darken(c.r()), darken(c.g()), darken(c.b()))
+    } else {
+        const MIN_LUMA: f32 = 128.0;
+        if luma >= MIN_LUMA {
+            return c;
+        }
+        let blend = ((MIN_LUMA - luma) / (255.0 - luma)).clamp(0.0, 0.72);
+        let lift = |ch: u8| -> u8 { (ch as f32 + (255.0 - ch as f32) * blend).round() as u8 };
+        Color32::from_rgb(lift(c.r()), lift(c.g()), lift(c.b()))
     }
-    let blend = ((MIN_LUMA - luma) / (255.0 - luma)).clamp(0.0, 0.72);
-    let lift = |ch: u8| -> u8 { (ch as f32 + (255.0 - ch as f32) * blend).round() as u8 };
-    Color32::from_rgb(lift(c.r()), lift(c.g()), lift(c.b()))
+}
+
+/// Parses an author hex color and lifts overly dark tones for dark-background readability.
+#[allow(dead_code)]
+pub fn readable_author_color(hex: &str) -> Color32 {
+    readable_author_color_for_bg(hex, false)
 }
 
 const MAX_PASTE_BYTES: usize = 2 * 1024 * 1024;
@@ -298,6 +317,27 @@ mod tests {
 
         assert!(parse_stream_url("https://twitch.tv/directory").is_none());
         assert!(parse_stream_url("not a valid url!").is_none());
+    }
+
+    #[test]
+    fn readable_author_color_adapts_to_light_and_dark_backgrounds() {
+        // Dark blue lifted on dark backgrounds
+        let on_dark = readable_author_color_for_bg("#111144", false);
+        let dark_luma =
+            0.2126 * on_dark.r() as f32 + 0.7152 * on_dark.g() as f32 + 0.0722 * on_dark.b() as f32;
+        assert!(dark_luma >= 120.0);
+
+        // Bright yellow / Kick neon green darkened on light backgrounds (e.g. Frutiger Aero)
+        for bright in ["#FACC15", "#53FC18", "#FFFFFF"] {
+            let on_light = readable_author_color_for_bg(bright, true);
+            let light_luma = 0.2126 * on_light.r() as f32
+                + 0.7152 * on_light.g() as f32
+                + 0.0722 * on_light.b() as f32;
+            assert!(
+                light_luma <= 126.0,
+                "expected {bright} darkened on light bg, got luma {light_luma}"
+            );
+        }
     }
 
     #[test]

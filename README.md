@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-7C3AED.svg)](LICENSE)
 [![Rust 2021](https://img.shields.io/badge/Rust-2021-orange.svg)](https://www.rust-lang.org/)
 
-English | [Español](README.es.md)
+English | [Castellano](README.es.md)
 
-Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **YouTube**, and **Kick** live chats in a single dark-mode window—no login or OAuth keys required.
+Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **YouTube**, and **Kick** live chats in a single window—no login or OAuth keys required.
 
-![MultiChat Viewer — Live Chat](assets/screenshot.png)
+![MultiChat Viewer — Live Chat (Frutiger Aero)](assets/screenshot.png)
 
 ## Platform Support
 
@@ -27,17 +27,21 @@ Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **
 ## Highlights
 
 - **Unified live feed** with per-platform filter pills, quick **Donations** filter, real-time text/author search, keyword highlighting, compact mode, and optional bot-command (`!...`) filtering.
-- **OBS Browser Source Overlay Pro**: Enable the local overlay server (`http://127.0.0.1:8787/`) in Settings with selectable themes (`Neon`, `Minimal`, `Compact`), custom font size, auto-fade timer, badge/timestamp toggles, and a one-click **Test** alert button. See the step-by-step setup guide in [obs-overlay/README.md](obs-overlay/README.md).
+- **OBS Browser Source Overlay Pro**: Enable the local overlay server (`http://127.0.0.1:8787/`) in Settings with selectable themes (`Neon`, `Minimal`, `Compact`, `Frutiger Aero`), custom font size, auto-fade timer, badge/timestamp toggles, and a one-click **Test** alert button. See the step-by-step setup guide in [obs-overlay/README.md](obs-overlay/README.md).
 - **Channel presets**: Save named groups of streams and switch entire multistream lineups in one click from the sidebar.
 - **Animated emotes**: Decodes animated GIF and WebP emotes (7TV, BTTV, Twitch, Kick) with strict frame/memory caps and a toggle in Settings.
 - **Right-click user actions** on any author to copy the message, copy the username, filter by author, or mute the user permanently.
 - **Pause & unread counter** so you can read older messages while tracking incoming count (`Paused (+N)`).
 - **Session analytics & export**: Total messages, chat velocity (messages/min), unique chatters, donations/subs, platform distribution bar, top 5 active chatters, and one-click export to `.txt` or `.json`.
-- **Themes & Languages**: 4 built-in themes (`Neon`, `Slate`, `Emerald`, `Contrast`) and instant **English / Spanish** UI switching.
+- **Design Styles & Languages**: 7 built-in design styles — **Frutiger Aero**, **Aqua Night**, **Frosted Aurora**, plus the 4 classic studio themes (`Neon Violet`, `Midnight Slate`, `Cyber Emerald`, `High Contrast`) — with collapsible sidebar and instant **English / Castellano** UI switching.
 - **Streamer overlay & TTS**: Always-on-Top window pin, Windows per-window opacity slider, and local Text-to-Speech with speed, volume, and instant stop/clear controls.
 
 <details>
-<summary>View Session Statistics & Export screenshot</summary>
+<summary>View Classic Dark, Design Style Picker & Session Statistics screenshots</summary>
+
+![MultiChat Viewer — Classic Dark (Neon Violet)](assets/screenshot-dark.png)
+
+![MultiChat Viewer — Design Style Selector](assets/screenshot-styles.png)
 
 ![MultiChat Viewer — Session Statistics](assets/screenshot-stats.png)
 

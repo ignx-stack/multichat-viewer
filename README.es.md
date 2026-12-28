@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-7C3AED.svg)](LICENSE)
 [![Rust 2021](https://img.shields.io/badge/Rust-2021-orange.svg)](https://www.rust-lang.org/)
 
-[English](README.md) | Español
+[English](README.md) | Castellano
 
 Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los chats en directo de **Twitch**, **YouTube** y **Kick** en una sola ventana, sin iniciar sesión ni configurar claves OAuth.
 
-![MultiChat Viewer — Chat en vivo](assets/screenshot.png)
+![MultiChat Viewer — Chat en vivo (Frutiger Aero)](assets/screenshot-es.png)
 
 ## Soporte por plataforma
 
@@ -27,19 +27,23 @@ Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los
 ## Características principales
 
 - **Feed unificado** con filtros por plataforma, filtro rápido de **Donaciones**, búsqueda en tiempo real por texto o usuario, resaltado de palabras clave, modo compacto y opción para ocultar comandos de bots (`!...`).
-- **OBS Browser Source Overlay Pro**: Activa el servidor local opcional (`http://127.0.0.1:8787/`) en Configuración con temas (`Neon`, `Minimal`, `Compact`), tamaño de fuente, auto-desaparición (`fade`), badges/hora y botón **Probar** para previsualizar alertas al instante en OBS Studio. Consulta la guía paso a paso en [obs-overlay/README.es.md](obs-overlay/README.es.md).
+- **OBS Browser Source Overlay Pro**: Activa el servidor local opcional (`http://127.0.0.1:8787/`) en Configuración con temas (`Neon`, `Minimal`, `Compact`, `Frutiger Aero`), tamaño de fuente, auto-desaparición (`fade`), badges/hora y botón **Probar** para previsualizar alertas al instante en OBS Studio. Consulta la guía paso a paso en [obs-overlay/README.es.md](obs-overlay/README.es.md).
 - **Perfiles de canales (Presets)**: Guarda grupos de streams con nombre y cambia entre ellos con un solo clic desde la barra lateral.
 - **Emotes animados**: Decodificación de emotes GIF y WebP (7TV, BTTV, Twitch, Kick) con límites estrictos de frames/memoria y opción para pausarlos.
 - **Menú contextual en usuarios** (clic derecho sobre el nombre) para copiar mensaje, copiar usuario, filtrar por usuario o silenciarlo.
 - **Pausa con contador de no leídos** para leer mensajes antiguos sin perder el ritmo (`Pausado (+N)`).
 - **Estadísticas de sesión y exportación**: total de mensajes, velocidad de chat (mensajes/min), usuarios únicos, donaciones/subs, barra de distribución por plataforma, top 5 usuarios más activos y exportación a `.txt` o `.json` con un clic.
-- **Temas e Idioma**: 4 temas visuales (`Neon`, `Slate`, `Emerald`, `Contrast`) y selector en vivo **English / Español**.
+- **Estilos de diseño e idioma**: 7 estilos integrados — **Frutiger Aero**, **Aqua Night**, **Frosted Aurora** y los 4 temas clásicos (`Neon Violet`, `Midnight Slate`, `Cyber Emerald`, `High Contrast`) — con barra lateral plegable y cambio en vivo **English / Castellano**.
 - **Modo overlay y TTS**: ventana siempre encima, control de opacidad en Windows y lectura por voz (TTS) local con controles de velocidad, volumen y botón de parada inmediata.
 
 <details>
-<summary>Ver captura de Estadísticas de sesión y exportación</summary>
+<summary>Ver capturas de Studio Clásico, Selector de estilos y Estadísticas de sesión</summary>
 
-![MultiChat Viewer — Estadísticas de sesión](assets/screenshot-stats.png)
+![MultiChat Viewer — Studio Clásico (Neon Violet)](assets/screenshot-dark-es.png)
+
+![MultiChat Viewer — Selector de estilos de diseño](assets/screenshot-styles-es.png)
+
+![MultiChat Viewer — Estadísticas de sesión](assets/screenshot-stats-es.png)
 
 </details>
 

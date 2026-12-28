@@ -1,6 +1,6 @@
 # Overlay OBS Browser Source para MultiChat
 
-[English](README.md) | Español | [← Proyecto Principal](../README.es.md)
+[English](README.md) | Castellano | [← Proyecto Principal](../README.es.md)
 
 Overlay local de **Browser Source para OBS Studio** integrado directamente en MultiChat Viewer. Muestra el chat unificado en directo de **Twitch**, **YouTube Live** y **Kick** (con insignias de plataforma, etiquetas `[HOST]`/`[MOD]`, colores, emotes animados y Super Chats/Subs) sobre fondo transparente, sin depender de servidores externos ni cuentas de terceros.
 
@@ -18,7 +18,7 @@ Overlay local de **Browser Source para OBS Studio** integrado directamente en Mu
 2. Baja hasta **Overlay OBS Browser Source (local)** y marca la casilla.
 3. Ajusta el estilo a tu gusto:
    - **Puerto** (por defecto `8787`)
-   - **Estilo overlay**: `Neon` (tarjetas oscuras translúcidas), `Minimal` (solo texto con sombra nítida) o `Compact` (filas compactas)
+   - **Estilo overlay**: `Neon` (tarjetas oscuras translúcidas), `Minimal` (solo texto con sombra nítida), `Compact` (filas compactas) o `Frutiger Aero` (tarjetas de cristal aqua brillante)
    - **Tamaño de fuente**: `12px`–`32px`
    - **Desvanecer**: oculta mensajes antiguos automáticamente tras `N` segundos (`0` = permanentes)
    - **Mostrar badges** / **Mostrar hora**
@@ -48,7 +48,7 @@ También puedes editar los parámetros directamente en OBS sin cambiar los ajust
 
 | Parámetro | Valores | Por defecto | Descripción |
 | :--- | :--- | :---: | :--- |
-| `theme` | `neon`, `minimal`, `compact` | `neon` | Estilo visual de los mensajes |
+| `theme` | `neon`, `minimal`, `compact`, `frutiger_aero` | `neon` | Estilo visual de los mensajes |
 | `font` | `12`–`32` | `16` | Tamaño de fuente en píxeles |
 | `fade` | `0`–`300` | `0` | Segundos antes de ocultar cada mensaje (`0` = desactivado) |
 | `badges` | `1` o `0` | `1` | Mostrar u ocultar badges de plataforma (`TW`, `YT`, `K`) |

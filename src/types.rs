@@ -87,12 +87,13 @@ pub enum Language {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum ObsOverlayTheme {
     #[default]
     Neon,
     Minimal,
     Compact,
+    FrutigerAero,
 }
 
 impl ObsOverlayTheme {
@@ -101,6 +102,7 @@ impl ObsOverlayTheme {
             ObsOverlayTheme::Neon => "neon",
             ObsOverlayTheme::Minimal => "minimal",
             ObsOverlayTheme::Compact => "compact",
+            ObsOverlayTheme::FrutigerAero => "frutiger_aero",
         }
     }
 }
@@ -113,6 +115,34 @@ pub enum UiTheme {
     MidnightSlate,
     CyberEmerald,
     HighContrast,
+    FrutigerAero,
+    FrutigerAquaNight,
+    FrostedAurora,
+}
+
+impl UiTheme {
+    pub const ALL: [UiTheme; 7] = [
+        UiTheme::NeonViolet,
+        UiTheme::MidnightSlate,
+        UiTheme::CyberEmerald,
+        UiTheme::HighContrast,
+        UiTheme::FrutigerAero,
+        UiTheme::FrutigerAquaNight,
+        UiTheme::FrostedAurora,
+    ];
+
+    pub fn from_cli_str(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "neon" | "neon_violet" => Some(UiTheme::NeonViolet),
+            "slate" | "midnight_slate" => Some(UiTheme::MidnightSlate),
+            "emerald" | "cyber_emerald" => Some(UiTheme::CyberEmerald),
+            "contrast" | "high_contrast" => Some(UiTheme::HighContrast),
+            "aero" | "frutiger" | "frutiger_aero" => Some(UiTheme::FrutigerAero),
+            "aqua" | "aqua_night" | "frutiger_aqua_night" => Some(UiTheme::FrutigerAquaNight),
+            "aurora" | "glass" | "frosted_aurora" => Some(UiTheme::FrostedAurora),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -120,6 +150,7 @@ pub enum UiTheme {
 pub struct AppSettings {
     pub language: Language,
     pub ui_theme: UiTheme,
+    pub sidebar_collapsed: bool,
     pub compact_mode: bool,
     pub always_on_top: bool,
     pub opacity: f32,
@@ -147,6 +178,7 @@ impl Default for AppSettings {
         Self {
             language: Language::default(),
             ui_theme: UiTheme::default(),
+            sidebar_collapsed: false,
             compact_mode: false,
             always_on_top: false,
             opacity: 1.0,
@@ -219,6 +251,31 @@ mod tests {
         assert_eq!(state.saved_streams.len(), 1);
         assert!(state.presets.is_empty());
         assert!(state.settings.animate_emotes);
+        assert!(!state.settings.sidebar_collapsed);
         assert_eq!(state.settings.obs_overlay_port, 8787);
+    }
+
+    #[test]
+    fn serializes_and_parses_new_design_themes() {
+        let json = r#"{"settings":{"ui_theme":"frutiger_aero","obs_overlay_theme":"frutiger_aero","sidebar_collapsed":true}}"#;
+        let state: PersistedState = serde_json::from_str(json).expect("new themes config");
+        assert_eq!(state.settings.ui_theme, UiTheme::FrutigerAero);
+        assert_eq!(
+            state.settings.obs_overlay_theme,
+            ObsOverlayTheme::FrutigerAero
+        );
+        assert!(state.settings.sidebar_collapsed);
+        assert_eq!(
+            UiTheme::from_cli_str("frutiger_aero"),
+            Some(UiTheme::FrutigerAero)
+        );
+        assert_eq!(
+            UiTheme::from_cli_str("frutiger_aqua_night"),
+            Some(UiTheme::FrutigerAquaNight)
+        );
+        assert_eq!(
+            UiTheme::from_cli_str("frosted_aurora"),
+            Some(UiTheme::FrostedAurora)
+        );
     }
 }

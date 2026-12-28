@@ -9,7 +9,7 @@ English | [Castellano](README.es.md)
 
 Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **YouTube**, and **Kick** live chats in a single window—no login or OAuth keys required.
 
-![MultiChat Viewer — Live Chat (Frutiger Aero)](assets/screenshot.png)
+![MultiChat Viewer — Live Chat (Frutiger Aero)](assets/screenshot-en.png)
 
 ## Platform Support
 
@@ -43,7 +43,7 @@ Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **
 
 ![MultiChat Viewer — Design Style Selector](assets/screenshot-styles.png)
 
-![MultiChat Viewer — Session Statistics](assets/screenshot-stats.png)
+![MultiChat Viewer — Session Statistics](assets/screenshot-stats-en.png)
 
 </details>
 

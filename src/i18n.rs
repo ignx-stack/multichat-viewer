@@ -96,6 +96,11 @@ pub struct Strings {
     pub sidebar_toggle_tooltip: &'static str,
     pub quick_theme_tooltip: &'static str,
     pub filter_active_label: &'static str,
+    pub status_connected: &'static str,
+    pub status_connecting: &'static str,
+    pub status_disconnected: &'static str,
+    pub status_error_prefix: &'static str,
+    pub preset_save_disabled_hint: &'static str,
 }
 
 static EN: Strings = Strings {
@@ -139,7 +144,7 @@ static EN: Strings = Strings {
     preset_name_hint: "Preset name (e.g. Watchparty)...",
     btn_save_preset: "Save current",
     btn_load_preset: "Load",
-    err_parse_url: "Could not parse the stream URL",
+    err_parse_url: "Unrecognized URL. Paste a Twitch, YouTube, or Kick link (e.g. twitch.tv/channel).",
     err_already_connected_prefix: "Already connected to",
     modal_settings_title: "Settings",
     setting_language: "Language:",
@@ -194,6 +199,11 @@ static EN: Strings = Strings {
     sidebar_toggle_tooltip: "Collapse / expand sidebar",
     quick_theme_tooltip: "Cycle design style",
     filter_active_label: "Filter:",
+    status_connected: "Connected",
+    status_connecting: "Connecting...",
+    status_disconnected: "Disconnected",
+    status_error_prefix: "Error:",
+    preset_save_disabled_hint: "Connect at least one stream and enter a name to save a preset.",
 };
 
 static ES: Strings = Strings {
@@ -239,7 +249,8 @@ static ES: Strings = Strings {
     preset_name_hint: "Nombre del perfil (ej. Watchparty)...",
     btn_save_preset: "Guardar actuales",
     btn_load_preset: "Cargar",
-    err_parse_url: "No se pudo interpretar la URL del stream",
+    err_parse_url:
+        "URL no reconocida. Pega un enlace de Twitch, YouTube o Kick (ej. twitch.tv/canal).",
     err_already_connected_prefix: "Ya estás conectado a",
     modal_settings_title: "Configuración",
     setting_language: "Idioma:",
@@ -294,6 +305,12 @@ static ES: Strings = Strings {
     sidebar_toggle_tooltip: "Contraer / expandir barra lateral",
     quick_theme_tooltip: "Cambiar estilo visual",
     filter_active_label: "Filtro:",
+    status_connected: "Conectado",
+    status_connecting: "Conectando...",
+    status_disconnected: "Desconectado",
+    status_error_prefix: "Error:",
+    preset_save_disabled_hint:
+        "Conecta al menos un stream y escribe un nombre para guardar el perfil.",
 };
 
 pub fn strings(lang: Language) -> &'static Strings {

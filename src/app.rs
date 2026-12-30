@@ -13,8 +13,8 @@ use crate::i18n::strings;
 use crate::obs_overlay::ObsOverlayHandle;
 use crate::services::spawn_service;
 use crate::theme::{
-    apply_visuals, draw_platform_badge, draw_role_pill, draw_theme_preview_card,
-    paint_glass_chrome, paint_vector_icon, spec_for, styled_primary_button,
+    apply_visuals, draw_error_banner, draw_platform_badge, draw_role_pill, draw_theme_preview_card,
+    paint_focus_ring, paint_glass_chrome, paint_vector_icon, spec_for, styled_primary_button,
     styled_secondary_button, BackdropCache, NavIcon, SurfaceStyle, ThemeSpec, GOLD_ACCENT,
     LIVE_RED,
 };
@@ -109,6 +109,7 @@ pub struct MultiChatApp {
     donations_only_filter: bool,
     export_feedback: Option<(bool, String)>,
     quick_input: String,
+    quick_input_error: Option<String>,
     search_filter: String,
     show_add_modal: bool,
     add_url_input: String,
@@ -185,6 +186,7 @@ impl MultiChatApp {
             donations_only_filter: false,
             export_feedback: None,
             quick_input: String::new(),
+            quick_input_error: None,
             search_filter: String::new(),
             show_add_modal: false,
             add_url_input: String::new(),
@@ -896,7 +898,7 @@ impl eframe::App for MultiChatApp {
         let sidebar_compact = self.settings.sidebar_collapsed || auto_narrow;
         let sidebar_w = if sidebar_compact { 64.0 } else { 204.0 };
 
-        egui::SidePanel::left("studio_sidebar")
+        let sidebar_resp = egui::SidePanel::left("studio_sidebar")
             .exact_width(sidebar_w)
             .resizable(false)
             .frame(
@@ -909,10 +911,6 @@ impl eframe::App for MultiChatApp {
                     .stroke(Stroke::new(1.0_f32, s.border_hairline)),
             )
             .show(ctx, |ui| {
-                if s.style != SurfaceStyle::FlatStudio {
-                    paint_glass_chrome(ui.painter(), ui.max_rect(), 0.0, s);
-                }
-
                 if sidebar_compact {
                     ui.vertical_centered(|ui| {
                         if let Some(ref tex) = self.app_icon_tex {
@@ -944,7 +942,7 @@ impl eframe::App for MultiChatApp {
                                     .rounding(Rounding::same(8.0)),
                             );
                         }
-                        ui.add_space(4.0);
+                        ui.add_space(6.0);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 0.0;
                             ui.label(
@@ -956,7 +954,7 @@ impl eframe::App for MultiChatApp {
                             ui.label(
                                 RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
                                     .color(s.text_muted)
-                                    .size(10.5),
+                                    .size(11.0),
                             );
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1015,7 +1013,7 @@ impl eframe::App for MultiChatApp {
                     ui.label(
                         RichText::new(tr.presets_title.to_uppercase())
                             .color(s.text_muted)
-                            .size(10.0)
+                            .size(11.0)
                             .strong(),
                     );
                     ui.add_space(6.0);
@@ -1164,23 +1162,30 @@ impl eframe::App for MultiChatApp {
                             ),
                         );
                         let sw = s.preview_swatches;
+                        let dot_rim = if s.is_light {
+                            Color32::from_rgba_unmultiplied(0, 0, 0, 48)
+                        } else {
+                            Color32::from_rgba_unmultiplied(255, 255, 255, 64)
+                        };
                         for (i, c) in sw.iter().enumerate() {
-                            ui.painter().circle_filled(
-                                egui::pos2(
-                                    pill_rect.min.x + 12.0 + (i as f32) * 6.0,
-                                    pill_rect.center().y,
-                                ),
-                                3.8,
-                                *c,
+                            let center = egui::pos2(
+                                pill_rect.min.x + 12.0 + (i as f32) * 6.0,
+                                pill_rect.center().y,
                             );
+                            ui.painter().circle_filled(center, 3.8, *c);
+                            ui.painter()
+                                .circle_stroke(center, 3.8, Stroke::new(0.8_f32, dot_rim));
                         }
                         ui.painter().text(
-                            egui::pos2(pill_rect.min.x + 34.0, pill_rect.center().y),
+                            egui::pos2(pill_rect.min.x + 36.0, pill_rect.center().y),
                             egui::Align2::LEFT_CENTER,
                             active_theme_name,
                             egui::FontId::proportional(11.5),
                             s.text_primary,
                         );
+                        if pill_resp.has_focus() {
+                            paint_focus_ring(ui.painter(), pill_rect, s.button_rounding, s);
+                        }
                         if pill_resp.on_hover_text(tr.quick_theme_tooltip).clicked() {
                             let idx = UiTheme::ALL
                                 .iter()
@@ -1193,8 +1198,16 @@ impl eframe::App for MultiChatApp {
                     }
                 });
             });
+        if s.style != SurfaceStyle::FlatStudio {
+            paint_glass_chrome(
+                &ctx.layer_painter(sidebar_resp.response.layer_id),
+                sidebar_resp.response.rect,
+                0.0,
+                s,
+            );
+        }
 
-        egui::TopBottomPanel::top("studio_header")
+        let header_resp = egui::TopBottomPanel::top("studio_header")
             .frame(
                 egui::Frame::none()
                     .fill(s.bg_header)
@@ -1202,9 +1215,6 @@ impl eframe::App for MultiChatApp {
                     .stroke(Stroke::new(1.0_f32, s.border_hairline)),
             )
             .show(ctx, |ui| {
-                if s.style != SurfaceStyle::FlatStudio {
-                    paint_glass_chrome(ui.painter(), ui.max_rect(), 0.0, s);
-                }
                 let show_header_counters = ui.available_width() >= 560.0;
                 ui.horizontal(|ui| {
                     let any_connected = self
@@ -1296,8 +1306,8 @@ impl eframe::App for MultiChatApp {
                         for stream in &self.streams {
                             let status_color = match stream.status {
                                 StreamStatus::Connected => s.live_green,
-                                StreamStatus::Connecting => GOLD_ACCENT,
-                                StreamStatus::Error(_) => LIVE_RED,
+                                StreamStatus::Connecting => s.warning,
+                                StreamStatus::Error(_) => s.danger,
                                 StreamStatus::Disconnected => s.text_muted,
                             };
                             let is_kick_403 = stream.platform == Platform::Kick
@@ -1306,28 +1316,49 @@ impl eframe::App for MultiChatApp {
                             let chip_resp = egui::Frame::none()
                                 .fill(s.bg_card)
                                 .rounding(Rounding::same(s.button_rounding))
-                                .stroke(Stroke::new(1.0_f32, s.border_subtle))
+                                .stroke(Stroke::new(
+                                    1.0_f32,
+                                    if matches!(stream.status, StreamStatus::Error(_)) {
+                                        s.danger
+                                    } else {
+                                        s.border_subtle
+                                    },
+                                ))
                                 .inner_margin(egui::Margin::symmetric(8.0, 4.0))
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 5.0;
-                                        draw_platform_badge(ui, stream.platform, 9.5, s);
-                                        let resp = draw_status_dot(ui, status_color, 6.5);
-                                        if let StreamStatus::Error(ref e) = stream.status {
-                                            resp.on_hover_text(e);
-                                        }
+                                        draw_platform_badge(ui, stream.platform, 10.0, s);
+                                        draw_status_dot(ui, status_color, 6.5);
                                         ui.label(
                                             RichText::new(&stream.channel_name)
                                                 .color(s.text_primary)
                                                 .size(11.5),
                                         );
+                                        if let StreamStatus::Error(ref e) = stream.status {
+                                            let summary = truncate_inline_error(e, 34);
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "{} {summary}",
+                                                    tr.status_error_prefix
+                                                ))
+                                                .color(s.danger)
+                                                .size(11.0)
+                                                .strong(),
+                                            )
+                                            .on_hover_text(e);
+                                        }
                                         if is_kick_403 {
                                             if ui
-                                                .small_button(
-                                                    RichText::new(tr.btn_kick_fix)
-                                                        .color(GOLD_ACCENT)
-                                                        .size(10.5)
-                                                        .strong(),
+                                                .add(
+                                                    egui::Button::new(
+                                                        RichText::new(tr.btn_kick_fix)
+                                                            .color(s.warning)
+                                                            .size(11.0)
+                                                            .strong(),
+                                                    )
+                                                    .wrap_mode(egui::TextWrapMode::Extend)
+                                                    .small(),
                                                 )
                                                 .clicked()
                                             {
@@ -1340,10 +1371,14 @@ impl eframe::App for MultiChatApp {
                                             stream.status,
                                             StreamStatus::Error(_) | StreamStatus::Disconnected
                                         ) && ui
-                                            .small_button(
-                                                RichText::new(tr.btn_retry)
-                                                    .color(GOLD_ACCENT)
-                                                    .size(10.5),
+                                            .add(
+                                                egui::Button::new(
+                                                    RichText::new(tr.btn_retry)
+                                                        .color(s.warning)
+                                                        .size(11.0),
+                                                )
+                                                .wrap_mode(egui::TextWrapMode::Extend)
+                                                .small(),
                                             )
                                             .clicked()
                                         {
@@ -1388,9 +1423,17 @@ impl eframe::App for MultiChatApp {
                     });
                 }
             });
+        if s.style != SurfaceStyle::FlatStudio {
+            paint_glass_chrome(
+                &ctx.layer_painter(header_resp.response.layer_id),
+                header_resp.response.rect,
+                0.0,
+                s,
+            );
+        }
 
         if self.active_tab == ActiveTab::Chat {
-            egui::TopBottomPanel::bottom("studio_bottom_bar")
+            let bottom_resp = egui::TopBottomPanel::bottom("studio_bottom_bar")
                 .frame(
                     egui::Frame::none()
                         .fill(s.bg_bottom)
@@ -1398,11 +1441,8 @@ impl eframe::App for MultiChatApp {
                         .stroke(Stroke::new(1.0_f32, s.border_hairline)),
                 )
                 .show(ctx, |ui| {
-                    if s.style != SurfaceStyle::FlatStudio {
-                        paint_glass_chrome(ui.painter(), ui.max_rect(), 0.0, s);
-                    }
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
                         let all_selected = self.platform_filter.is_none();
                         if styled_secondary_button(
                             ui,
@@ -1448,8 +1488,11 @@ impl eframe::App for MultiChatApp {
                         }
 
                         if !self.search_filter.is_empty() {
-                            let filter_chip =
-                                format!("{} {} ×", tr.filter_active_label, self.search_filter);
+                            let filter_chip = format!(
+                                "{} {} ×",
+                                tr.filter_active_label,
+                                truncate_inline_error(&self.search_filter, 24)
+                            );
                             if styled_secondary_button(
                                 ui,
                                 &filter_chip,
@@ -1462,6 +1505,7 @@ impl eframe::App for MultiChatApp {
                             {
                                 self.search_filter.clear();
                                 self.quick_input.clear();
+                                self.quick_input_error = None;
                             }
                         }
 
@@ -1476,7 +1520,7 @@ impl eframe::App for MultiChatApp {
                             let scroll_col = if self.auto_scroll {
                                 s.live_green
                             } else if self.unread_while_paused > 0 {
-                                GOLD_ACCENT
+                                s.warning
                             } else {
                                 s.text_muted
                             };
@@ -1485,7 +1529,7 @@ impl eframe::App for MultiChatApp {
                                 &scroll_label,
                                 false,
                                 Some(scroll_col),
-                                Vec2::new(86.0, 27.0),
+                                Vec2::new(112.0, 27.0),
                                 s,
                             )
                             .on_hover_text(tr.scroll_tooltip)
@@ -1504,7 +1548,8 @@ impl eframe::App for MultiChatApp {
                     ui.horizontal(|ui| {
                         let btn_w = 38.0;
                         let spacing = ui.spacing().item_spacing.x;
-                        let input_width = (ui.available_width() - btn_w - spacing).max(120.0);
+                        let input_width =
+                            (ui.available_width() - btn_w - spacing - 20.0).max(120.0);
                         let resp = ui.add(
                             egui::TextEdit::singleline(&mut self.quick_input)
                                 .id(egui::Id::new("quick_input"))
@@ -1512,6 +1557,9 @@ impl eframe::App for MultiChatApp {
                                 .desired_width(input_width)
                                 .margin(egui::Margin::symmetric(10.0, 7.0)),
                         );
+                        if resp.changed() {
+                            self.quick_input_error = None;
+                        }
 
                         let enter =
                             resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -1529,12 +1577,22 @@ impl eframe::App for MultiChatApp {
                             let txt = self.quick_input.trim().to_string();
                             if txt.is_empty() {
                                 self.search_filter.clear();
+                                self.quick_input_error = None;
                             } else if parse_stream_url(&txt).is_some() {
-                                if self.connect_stream(&txt, ctx).is_ok() {
-                                    self.quick_input.clear();
+                                match self.connect_stream(&txt, ctx) {
+                                    Ok(()) => {
+                                        self.quick_input.clear();
+                                        self.quick_input_error = None;
+                                    }
+                                    Err(e) => {
+                                        self.quick_input_error = Some(e);
+                                    }
                                 }
+                            } else if looks_like_stream_url(&txt) {
+                                self.quick_input_error = Some(tr.err_parse_url.to_string());
                             } else {
                                 self.search_filter = txt.to_lowercase();
+                                self.quick_input_error = None;
                             }
                         }
 
@@ -1542,7 +1600,20 @@ impl eframe::App for MultiChatApp {
                             self.search_filter.clear();
                         }
                     });
+
+                    if let Some(ref err) = self.quick_input_error {
+                        ui.add_space(6.0);
+                        draw_error_banner(ui, err, s);
+                    }
                 });
+            if s.style != SurfaceStyle::FlatStudio {
+                paint_glass_chrome(
+                    &ctx.layer_painter(bottom_resp.response.layer_id),
+                    bottom_resp.response.rect,
+                    0.0,
+                    s,
+                );
+            }
         }
 
         egui::CentralPanel::default()
@@ -1705,8 +1776,8 @@ impl eframe::App for MultiChatApp {
                                 .stroke(row_stroke)
                                 .rounding(Rounding::same(row_rounding))
                                 .inner_margin(egui::Margin {
-                                    left: if left_bar_color.is_some() { 13.0 } else { 10.0 },
-                                    right: 10.0,
+                                    left: 12.0,
+                                    right: 12.0,
                                     top: if compact { 4.0 } else { 7.5 },
                                     bottom: if compact { 4.0 } else { 7.5 },
                                 })
@@ -1715,7 +1786,6 @@ impl eframe::App for MultiChatApp {
 
                                     if let Some(ref reply) = msg.reply_to {
                                         ui.horizontal(|ui| {
-                                            ui.add_space(6.0);
                                             ui.spacing_mut().item_spacing.x = 6.0;
                                             let (bar_rect, _) = ui.allocate_exact_size(
                                                 Vec2::new(2.5, 13.0),
@@ -1728,12 +1798,12 @@ impl eframe::App for MultiChatApp {
                                             );
                                             ui.label(
                                                 RichText::new(format!(
-                                                    "@{}: {}",
+                                                    "@{}: \u{201C}{}\u{201D}",
                                                     reply.user, reply.text
                                                 ))
                                                 .color(s.text_muted)
                                                 .italics()
-                                                .size((font_size - 2.2).max(10.0)),
+                                                .size((font_size - 2.0).max(11.0)),
                                             );
                                         });
                                         ui.add_space(3.0);
@@ -1745,7 +1815,7 @@ impl eframe::App for MultiChatApp {
                                         draw_platform_badge(
                                             ui,
                                             msg.platform,
-                                            (font_size - 4.0).max(9.0),
+                                            (font_size - 4.0).max(10.0),
                                             s,
                                         );
 
@@ -1756,7 +1826,7 @@ impl eframe::App for MultiChatApp {
                                                 )
                                                 .color(s.text_muted)
                                                 .monospace()
-                                                .size((font_size - 2.5).max(10.0)),
+                                                .size((font_size - 2.5).max(11.0)),
                                             );
                                         }
 
@@ -1765,7 +1835,7 @@ impl eframe::App for MultiChatApp {
                                                 ui,
                                                 "HOST",
                                                 GOLD_ACCENT,
-                                                (font_size - 4.0).max(9.0),
+                                                (font_size - 4.0).max(10.0),
                                                 s,
                                             );
                                         } else if msg.is_moderator {
@@ -1773,7 +1843,7 @@ impl eframe::App for MultiChatApp {
                                                 ui,
                                                 "MOD",
                                                 s.live_green,
-                                                (font_size - 4.0).max(9.0),
+                                                (font_size - 4.0).max(10.0),
                                                 s,
                                             );
                                         }
@@ -1873,11 +1943,17 @@ impl eframe::App for MultiChatApp {
                                                                 resp.on_hover_text(&emote.name);
                                                             }
                                                             Some((EmoteCacheEntry::Loading, _)) => {
-                                                                ui.label(
-                                                                    RichText::new(&emote.name)
-                                                                        .color(s.text_muted)
-                                                                        .size(font_size),
+                                                                let (ph_rect, ph_resp) = ui
+                                                                    .allocate_exact_size(
+                                                                        Vec2::splat(emote_size),
+                                                                        egui::Sense::hover(),
+                                                                    );
+                                                                ui.painter().rect_filled(
+                                                                    ph_rect,
+                                                                    Rounding::same(4.0),
+                                                                    s.bg_hover,
                                                                 );
+                                                                ph_resp.on_hover_text(&emote.name);
                                                             }
                                                             Some((EmoteCacheEntry::Failed, _)) => {
                                                                 ui.label(
@@ -1889,11 +1965,17 @@ impl eframe::App for MultiChatApp {
                                                             None => {
                                                                 urls_to_fetch
                                                                     .push(emote.url.clone());
-                                                                ui.label(
-                                                                    RichText::new(&emote.name)
-                                                                        .color(s.text_muted)
-                                                                        .size(font_size),
+                                                                let (ph_rect, ph_resp) = ui
+                                                                    .allocate_exact_size(
+                                                                        Vec2::splat(emote_size),
+                                                                        egui::Sense::hover(),
+                                                                    );
+                                                                ui.painter().rect_filled(
+                                                                    ph_rect,
+                                                                    Rounding::same(4.0),
+                                                                    s.bg_hover,
                                                                 );
+                                                                ph_resp.on_hover_text(&emote.name);
                                                             }
                                                         }
                                                     }
@@ -1928,7 +2010,7 @@ impl eframe::App for MultiChatApp {
                     });
 
                 if has_visible_animated_emote && self.settings.animate_emotes {
-                    ctx.request_repaint_after(std::time::Duration::from_millis(40));
+                    ctx.request_repaint_after(std::time::Duration::from_millis(16));
                 }
 
                 if let Some(author) = action_filter_author {
@@ -1982,7 +2064,7 @@ impl eframe::App for MultiChatApp {
             let api_url = format!("https://kick.com/api/v2/channels/{slug}");
             let detected_id = extract_kick_chatroom_from_paste(&self.kick_helper_paste);
 
-            egui::Window::new(tr.modal_kick_title)
+            let kick_win_resp = egui::Window::new(tr.modal_kick_title)
                 .id(egui::Id::new("modal_kick_helper"))
                 .order(egui::Order::Foreground)
                 .title_bar(false)
@@ -1997,8 +2079,8 @@ impl eframe::App for MultiChatApp {
                 )
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.set_width(450.0);
-                    paint_glass_chrome(ui.painter(), ui.max_rect(), s.modal_rounding, s);
+                    let modal_w = (ctx.screen_rect().width() - 48.0).clamp(280.0, 450.0);
+                    ui.set_width(modal_w);
                     if draw_modal_header(ui, &format!("{} — {slug}", tr.modal_kick_title), s) {
                         open = false;
                     }
@@ -2009,24 +2091,26 @@ impl eframe::App for MultiChatApp {
                             .size(12.5),
                     );
                     ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if styled_primary_button(
-                            ui,
-                            tr.modal_kick_open_browser,
-                            Vec2::new(148.0, 30.0),
-                            s,
-                        )
-                        .clicked()
-                        {
-                            ctx.open_url(egui::OpenUrl::new_tab(api_url.clone()));
-                        }
-                        ui.label(
+                    if styled_primary_button(
+                        ui,
+                        tr.modal_kick_open_browser,
+                        Vec2::new(148.0, 30.0),
+                        s,
+                    )
+                    .clicked()
+                    {
+                        ctx.open_url(egui::OpenUrl::new_tab(api_url.clone()));
+                    }
+                    ui.add_space(4.0);
+                    ui.add(
+                        egui::Label::new(
                             RichText::new(&api_url)
                                 .color(s.text_muted)
                                 .monospace()
                                 .size(11.0),
-                        );
-                    });
+                        )
+                        .wrap(),
+                    );
 
                     ui.add_space(12.0);
                     ui.label(
@@ -2053,12 +2137,13 @@ impl eframe::App for MultiChatApp {
                         ui.label(
                             RichText::new(format!("{} #{cid}", tr.modal_kick_detected))
                                 .color(s.live_green)
+                                .monospace()
                                 .size(12.0)
                                 .strong(),
                         );
                     } else if let Some(ref err) = self.kick_helper_error {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(err).color(LIVE_RED).size(12.0));
+                        draw_error_banner(ui, err, s);
                     }
 
                     ui.add_space(12.0);
@@ -2102,6 +2187,14 @@ impl eframe::App for MultiChatApp {
                         }
                     });
                 });
+            if let Some(ref win) = kick_win_resp {
+                paint_glass_chrome(
+                    &ctx.layer_painter(win.response.layer_id),
+                    win.response.rect,
+                    s.modal_rounding,
+                    s,
+                );
+            }
 
             if !open {
                 self.kick_helper_stream_id = None;
@@ -2112,7 +2205,7 @@ impl eframe::App for MultiChatApp {
 
         if self.show_add_modal {
             let mut open = true;
-            egui::Window::new(tr.modal_add_title)
+            let add_win_resp = egui::Window::new(tr.modal_add_title)
                 .id(egui::Id::new("modal_add_stream"))
                 .order(egui::Order::Foreground)
                 .title_bar(false)
@@ -2127,8 +2220,8 @@ impl eframe::App for MultiChatApp {
                 )
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.set_width(452.0);
-                    paint_glass_chrome(ui.painter(), ui.max_rect(), s.modal_rounding, s);
+                    let modal_w = (ctx.screen_rect().width() - 48.0).clamp(280.0, 452.0);
+                    ui.set_width(modal_w);
                     if draw_modal_header(ui, tr.modal_add_title, s) {
                         open = false;
                     }
@@ -2152,7 +2245,7 @@ impl eframe::App for MultiChatApp {
 
                     if let Some(ref err) = self.add_error {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(err).color(LIVE_RED).size(12.0));
+                        draw_error_banner(ui, err, s);
                     }
 
                     ui.add_space(12.0);
@@ -2194,14 +2287,15 @@ impl eframe::App for MultiChatApp {
                     ui.label(
                         RichText::new(tr.presets_title.to_uppercase())
                             .color(s.text_muted)
-                            .size(10.5)
+                            .size(11.0)
                             .strong(),
                     );
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        let save_btn_w = 122.0;
+                        let save_btn_w = 132.0;
                         let spacing = ui.spacing().item_spacing.x;
-                        let input_w = (ui.available_width() - save_btn_w - spacing).max(160.0);
+                        let input_w =
+                            (ui.available_width() - save_btn_w - spacing - 20.0).max(140.0);
                         ui.add(
                             egui::TextEdit::singleline(&mut self.preset_name_input)
                                 .hint_text(tr.preset_name_hint)
@@ -2218,11 +2312,13 @@ impl eframe::App for MultiChatApp {
                                         .color(s.text_primary)
                                         .size(12.0),
                                 )
+                                .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(s.bg_card)
                                 .stroke(Stroke::new(1.0_f32, s.border_subtle))
                                 .rounding(Rounding::same(s.button_rounding))
                                 .min_size(Vec2::new(save_btn_w, 30.0)),
                             )
+                            .on_disabled_hover_text(tr.preset_save_disabled_hint)
                             .clicked()
                         {
                             let name = self.preset_name_input.clone();
@@ -2286,6 +2382,14 @@ impl eframe::App for MultiChatApp {
                         }
                     }
                 });
+            if let Some(ref win) = add_win_resp {
+                paint_glass_chrome(
+                    &ctx.layer_painter(win.response.layer_id),
+                    win.response.rect,
+                    s.modal_rounding,
+                    s,
+                );
+            }
             if !open {
                 self.show_add_modal = false;
                 self.add_error = None;
@@ -2295,12 +2399,13 @@ impl eframe::App for MultiChatApp {
         if self.show_settings_modal {
             let mut open = true;
             let mut changed = false;
-            egui::Window::new(tr.modal_settings_title)
+            let settings_win_resp = egui::Window::new(tr.modal_settings_title)
                 .id(egui::Id::new("modal_settings"))
                 .order(egui::Order::Foreground)
                 .title_bar(false)
                 .collapsible(false)
                 .resizable(false)
+                .default_height(560.0)
                 .frame(
                     egui::Frame::none()
                         .fill(s.bg_modal)
@@ -2310,16 +2415,17 @@ impl eframe::App for MultiChatApp {
                 )
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.set_width(512.0);
-                    paint_glass_chrome(ui.painter(), ui.max_rect(), s.modal_rounding, s);
+                    let modal_w = (ctx.screen_rect().width() - 48.0).clamp(320.0, 512.0);
+                    ui.set_width(modal_w);
                     if draw_modal_header(ui, tr.modal_settings_title, s) {
                         open = false;
                     }
                     ui.add_space(10.0);
 
-                    // Clean 4-tab bar eliminates hidden below-the-fold sections.
+                    // Clean equal-width 4-tab bar aligned flush with modal edges.
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
+                        let tab_w = ((ui.available_width() - 18.0) / 4.0).max(76.0);
                         for (tab, label) in [
                             (SettingsTab::Appearance, tr.tab_appearance),
                             (SettingsTab::Chat, tr.tab_chat),
@@ -2332,7 +2438,7 @@ impl eframe::App for MultiChatApp {
                                 label,
                                 selected,
                                 None,
-                                Vec2::new(82.0, 28.0),
+                                Vec2::new(tab_w, 28.0),
                                 s,
                             )
                             .clicked()
@@ -2345,9 +2451,10 @@ impl eframe::App for MultiChatApp {
                     ui.separator();
                     ui.add_space(10.0);
 
-                    let max_h = (ctx.screen_rect().height() - 190.0).clamp(240.0, 500.0);
+                    let max_h = (ctx.screen_rect().height() - 160.0).clamp(320.0, 560.0);
                     egui::ScrollArea::vertical()
                         .max_height(max_h)
+                        .auto_shrink([false, true])
                         .show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 8.0;
 
@@ -2388,10 +2495,12 @@ impl eframe::App for MultiChatApp {
                                     });
 
                                     ui.add_space(4.0);
+                                    let theme_card_w =
+                                        ((ui.available_width() - 24.0) / 4.0).max(96.0);
                                     ui.label(
                                         RichText::new(tr.theme_group_styled.to_uppercase())
                                             .color(s.text_muted)
-                                            .size(10.5)
+                                            .size(11.0)
                                             .strong(),
                                     );
                                     ui.horizontal_wrapped(|ui| {
@@ -2419,6 +2528,7 @@ impl eframe::App for MultiChatApp {
                                                 title,
                                                 sub,
                                                 self.settings.ui_theme == theme,
+                                                theme_card_w,
                                                 s,
                                             ) {
                                                 self.settings.ui_theme = theme;
@@ -2432,7 +2542,7 @@ impl eframe::App for MultiChatApp {
                                     ui.label(
                                         RichText::new(tr.theme_group_classic.to_uppercase())
                                             .color(s.text_muted)
-                                            .size(10.5)
+                                            .size(11.0)
                                             .strong(),
                                     );
                                     ui.horizontal_wrapped(|ui| {
@@ -2465,6 +2575,7 @@ impl eframe::App for MultiChatApp {
                                                 title,
                                                 sub,
                                                 self.settings.ui_theme == theme,
+                                                theme_card_w,
                                                 s,
                                             ) {
                                                 self.settings.ui_theme = theme;
@@ -2792,11 +2903,14 @@ impl eframe::App for MultiChatApp {
                                         });
                                         if let Some(ref handle) = self.obs_overlay {
                                             let url = handle.url_with_settings(&self.settings);
-                                            ui.label(
-                                                RichText::new(url)
-                                                    .color(s.live_green)
-                                                    .monospace()
-                                                    .size(10.5),
+                                            ui.add(
+                                                egui::Label::new(
+                                                    RichText::new(url)
+                                                        .color(s.live_green)
+                                                        .monospace()
+                                                        .size(11.0),
+                                                )
+                                                .wrap(),
                                             );
                                         }
                                     });
@@ -2804,12 +2918,20 @@ impl eframe::App for MultiChatApp {
                                         self.sync_obs_overlay();
                                     }
                                     if let Some(ref err) = self.obs_error {
-                                        ui.label(RichText::new(err).color(LIVE_RED).size(11.5));
+                                        draw_error_banner(ui, err, s);
                                     }
                                 }
                             }
                         });
                 });
+            if let Some(ref win) = settings_win_resp {
+                paint_glass_chrome(
+                    &ctx.layer_painter(win.response.layer_id),
+                    win.response.rect,
+                    s.modal_rounding,
+                    s,
+                );
+            }
 
             if changed {
                 self.persist_config();
@@ -2845,6 +2967,7 @@ impl MultiChatApp {
                                         .color(s.text_primary)
                                         .size(12.0),
                                 )
+                                .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(s.bg_card)
                                 .stroke(Stroke::new(1.0_f32, s.border_subtle))
                                 .rounding(Rounding::same(s.button_rounding)),
@@ -2871,6 +2994,7 @@ impl MultiChatApp {
                                         .color(s.text_primary)
                                         .size(12.0),
                                 )
+                                .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(s.bg_card)
                                 .stroke(Stroke::new(1.0_f32, s.border_subtle))
                                 .rounding(Rounding::same(s.button_rounding)),
@@ -2893,11 +3017,11 @@ impl MultiChatApp {
                 });
                 if let Some((ok, ref msg)) = self.export_feedback {
                     ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(msg)
-                            .color(if ok { s.live_green } else { LIVE_RED })
-                            .size(12.0),
-                    );
+                    if ok {
+                        ui.label(RichText::new(msg).color(s.live_green).size(12.0));
+                    } else {
+                        draw_error_banner(ui, msg, s);
+                    }
                 }
                 ui.add_space(12.0);
 
@@ -2921,9 +3045,10 @@ impl MultiChatApp {
                 }
                 let unique_chatters = chatter_counts.len();
 
+                let stats_w = ui.available_width();
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(10.0, 10.0);
-                    let card_w = ((ui.available_width() - 30.0) / 4.0).clamp(150.0, 230.0);
+                    let card_w = ((stats_w - 30.0) / 4.0).max(140.0);
                     let kpis = [
                         (
                             tr.stats_total_msgs,
@@ -2933,18 +3058,14 @@ impl MultiChatApp {
                         (
                             tr.stats_msgs_per_min,
                             format!("{msgs_per_min:.1}"),
-                            Color32::from_rgb(0x02, 0x84, 0xC7),
+                            s.accent_top,
                         ),
                         (
                             tr.stats_unique_chatters,
                             format!("{unique_chatters}"),
                             s.live_green,
                         ),
-                        (
-                            tr.stats_donations,
-                            format!("{donations_count}"),
-                            GOLD_ACCENT,
-                        ),
+                        (tr.stats_donations, format!("{donations_count}"), s.warning),
                     ];
                     for (title, val, col) in kpis {
                         let resp = egui::Frame::none()
@@ -2953,7 +3074,7 @@ impl MultiChatApp {
                             .stroke(Stroke::new(1.0_f32, s.border_hairline))
                             .inner_margin(egui::Margin::symmetric(14.0, 12.0))
                             .show(ui, |ui| {
-                                ui.set_width(card_w - 28.0);
+                                ui.set_width((card_w - 30.0).max(110.0));
                                 ui.vertical(|ui| {
                                     ui.horizontal(|ui| {
                                         draw_status_dot(ui, col, 6.5);
@@ -2994,7 +3115,7 @@ impl MultiChatApp {
                     .stroke(Stroke::new(1.0_f32, s.border_hairline))
                     .inner_margin(egui::Margin::same(14.0))
                     .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
+                        ui.set_width((stats_w - 30.0).max(200.0));
                         ui.label(
                             RichText::new(tr.stats_platform_dist)
                                 .color(s.text_primary)
@@ -3088,7 +3209,7 @@ impl MultiChatApp {
                         .stroke(Stroke::new(1.0_f32, s.border_hairline))
                         .inner_margin(egui::Margin::symmetric(12.0, 8.0))
                         .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
+                            ui.set_width((stats_w - 26.0).max(200.0));
                             for (idx, (platform, name, count)) in top_chatters.iter().enumerate() {
                                 if idx > 0 {
                                     ui.add_space(4.0);
@@ -3101,7 +3222,7 @@ impl MultiChatApp {
                                             .size(11.5)
                                             .strong(),
                                     );
-                                    draw_platform_badge(ui, *platform, 9.0, s);
+                                    draw_platform_badge(ui, *platform, 10.0, s);
                                     ui.label(
                                         RichText::new(name)
                                             .color(s.text_primary)
@@ -3173,27 +3294,57 @@ impl MultiChatApp {
                         .stroke(Stroke::new(1.0_f32, s.border_hairline))
                         .inner_margin(egui::Margin::symmetric(12.0, 8.0))
                         .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
+                            ui.set_width((stats_w - 26.0).max(200.0));
                             for (idx, st) in self.streams.iter().enumerate() {
                                 if idx > 0 {
                                     ui.add_space(5.0);
                                 }
-                                let status_col = match st.status {
-                                    StreamStatus::Connected => s.live_green,
-                                    StreamStatus::Connecting => GOLD_ACCENT,
-                                    StreamStatus::Error(_) => LIVE_RED,
-                                    StreamStatus::Disconnected => s.text_muted,
+                                let (status_col, status_word) = match st.status {
+                                    StreamStatus::Connected => {
+                                        (s.live_green, tr.status_connected.to_string())
+                                    }
+                                    StreamStatus::Connecting => {
+                                        (s.warning, tr.status_connecting.to_string())
+                                    }
+                                    StreamStatus::Error(ref e) => (
+                                        s.danger,
+                                        format!(
+                                            "{} {}",
+                                            tr.status_error_prefix,
+                                            truncate_inline_error(e, 48)
+                                        ),
+                                    ),
+                                    StreamStatus::Disconnected => {
+                                        (s.text_muted, tr.status_disconnected.to_string())
+                                    }
                                 };
                                 ui.horizontal(|ui| {
                                     draw_status_dot(ui, status_col, 6.5);
-                                    draw_platform_badge(ui, st.platform, 9.0, s);
+                                    draw_platform_badge(ui, st.platform, 10.0, s);
                                     ui.label(
                                         RichText::new(&st.channel_name)
                                             .color(s.text_primary)
                                             .size(12.5)
                                             .strong(),
                                     );
-                                    ui.label(RichText::new(&st.url).color(s.text_muted).size(11.5));
+                                    let status_resp = ui.label(
+                                        RichText::new(&status_word)
+                                            .color(status_col)
+                                            .size(11.5)
+                                            .strong(),
+                                    );
+                                    if let StreamStatus::Error(ref e) = st.status {
+                                        status_resp.on_hover_text(e);
+                                    }
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(&st.url)
+                                                .color(s.text_muted)
+                                                .monospace()
+                                                .size(11.5),
+                                        )
+                                        .truncate(),
+                                    );
                                 });
                             }
                         });
@@ -3243,6 +3394,9 @@ fn draw_icon_button(ui: &mut egui::Ui, icon: NavIcon, tooltip: &str, s: ThemeSpe
             s.text_muted
         },
     );
+    if resp.has_focus() {
+        paint_focus_ring(ui.painter(), rect, 6.0, s);
+    }
     resp.on_hover_text(tooltip).clicked()
 }
 
@@ -3344,6 +3498,9 @@ fn draw_sidebar_nav_item(
 
     if compact {
         paint_vector_icon(ui.painter(), rect, icon, fg_color);
+        if resp.has_focus() {
+            paint_focus_ring(ui.painter(), rect, r, s);
+        }
         return resp.on_hover_text(label).clicked();
     }
 
@@ -3359,7 +3516,29 @@ fn draw_sidebar_nav_item(
         egui::FontId::proportional(13.0),
         fg_color,
     );
+    if resp.has_focus() {
+        paint_focus_ring(ui.painter(), rect, r, s);
+    }
     resp.clicked()
+}
+
+fn looks_like_stream_url(input: &str) -> bool {
+    let lower = input.to_ascii_lowercase();
+    lower.contains("://")
+        || lower.contains("twitch.tv/")
+        || lower.contains("youtube.com/")
+        || lower.contains("youtu.be/")
+        || lower.contains("kick.com/")
+}
+
+fn truncate_inline_error(msg: &str, max_chars: usize) -> String {
+    let mut chars = msg.chars();
+    let prefix: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{prefix}…")
+    } else {
+        prefix
+    }
 }
 
 fn draw_status_dot(ui: &mut egui::Ui, color: Color32, diameter: f32) -> egui::Response {
@@ -3433,5 +3612,19 @@ fn save_state(state: &PersistedState) {
                 let _ = fs::remove_file(&tmp_path);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_url_like_inputs_and_truncates_unicode_errors_safely() {
+        assert!(looks_like_stream_url("https://twitch.tv/directory"));
+        assert!(looks_like_stream_url("kick.com/"));
+        assert!(!looks_like_stream_url("hello chat"));
+        assert_eq!(truncate_inline_error("ok", 10), "ok");
+        assert_eq!(truncate_inline_error("conexión fallida", 8), "conexión…");
     }
 }

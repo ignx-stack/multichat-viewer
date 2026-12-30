@@ -36,7 +36,7 @@ pub fn ensure_readable_color(color: Option<&str>, fallback_name: &str) -> String
 pub fn platform_color(platform: Platform) -> Color32 {
     match platform {
         Platform::Twitch => Color32::from_rgb(0x91, 0x46, 0xFF),
-        Platform::YouTube => Color32::from_rgb(0xFF, 0x00, 0x00),
+        Platform::YouTube => Color32::from_rgb(0xEF, 0x44, 0x44),
         Platform::Kick => Color32::from_rgb(0x53, 0xFC, 0x18),
     }
 }

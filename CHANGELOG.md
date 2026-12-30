@@ -2,6 +2,17 @@
 
 All notable changes to **MultiChat Viewer** are documented in this file.
 
+## [0.4.1] - 2026-12-30
+
+### Changed
+- **WCAG AA contrast & theme polish (`src/theme.rs`, `src/utils.rs`)**: Enforced >= 4.5:1 contrast across all 7 UI themes (`accent_text`, `text_primary`, `text_secondary`, `danger`, `donation_pill_fg`), added automatic `contrast_text_for(bg)` foreground selection for colored buttons, tinted window/button shadows per theme palette, replaced hard mid-element gloss seams with smooth vertical gradients, and added ordered Bayer 4x4 dithering on procedural backdrops.
+- **Keyboard focus, single-line controls & typography (`src/theme.rs`, `src/app.rs`, `src/i18n.rs`)**: Added visible Tab focus rings (`paint_focus_ring`) on custom widgets, prevented button text wrapping (`TextWrapMode::Extend`), bumped minimum small-text sizes (`>= 10–11pt`), enforced uniform `26px` platform badge widths, and replaced silent URL failures and red-dot-only stream errors with explicit inline error banners and status labels.
+- **OBS Overlay polish (`obs-overlay/index.html`, `obs-overlay/server.rs`)**: Added Open Graph / favicon metadata serving `/icon.png` (with `'self'` in CSP `img-src`), dark-theme luminance lifting in `readableAuthorColor`, WCAG-compliant `Frutiger Aero` badges, slashed zeros (`tabular-nums slashed-zero`), isolated group fade (`isolation: isolate`), `prefers-reduced-motion` support, emote space reservation to prevent layout shift, colored donation shadows, and `hanging-punctuation`.
+
+### Fixed
+- **Glass chrome bevel alignment (`src/app.rs`)**: Painted `paint_glass_chrome` on each panel and modal's final outer `response.rect` instead of inner `ui.max_rect()`, eliminating ghost bevel frames below *Add Stream* and bevel lines cutting through headers and modals in `Frutiger Aero`, `Aqua Night`, and `Frosted Aurora`.
+- **Layout alignment & clipping (`src/app.rs`, `src/theme.rs`)**: Fixed `TextEdit` margin overflow on the bottom quick-input bar and *Add Stream* preset row, aligned Statistics KPI cards flush with full-width cards below, prevented *Settings → Appearance* from clipping the window opacity slider, restored rounded-square checkboxes, added subtle rims to dark theme swatch dots, and reserved fixed-size emote placeholders while loading (plus 60fps animated emote repaints).
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

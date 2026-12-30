@@ -63,6 +63,9 @@ pub struct ThemeSpec {
     pub donation_pill_bg: Color32,
     pub donation_pill_fg: Color32,
     pub live_green: Color32,
+    pub danger: Color32,
+    pub warning: Color32,
+    pub shadow_color: Color32,
     pub scrim_color: Color32,
     pub card_rounding: f32,
     pub button_rounding: f32,
@@ -89,21 +92,24 @@ pub fn spec_for(theme: UiTheme) -> ThemeSpec {
             border_subtle: Color32::from_rgb(0x26, 0x2B, 0x3A),
             border_hairline: Color32::from_rgb(0x1C, 0x20, 0x2C),
             glass_inner_bevel: Color32::TRANSPARENT,
-            accent: Color32::from_rgb(0x8B, 0x5C, 0xF6),
+            accent: Color32::from_rgb(0x7C, 0x3A, 0xED),
             accent_top: Color32::from_rgb(0x9D, 0x74, 0xFA),
-            accent_bottom: Color32::from_rgb(0x7C, 0x3A, 0xED),
-            accent_soft: Color32::from_rgba_unmultiplied(0x8B, 0x5C, 0xF6, 36),
+            accent_bottom: Color32::from_rgb(0x6D, 0x28, 0xD9),
+            accent_soft: Color32::from_rgba_unmultiplied(0x8B, 0x5C, 0xF6, 40),
             accent_text: Color32::WHITE,
             text_primary: Color32::from_rgb(0xF3, 0xF4, 0xF6),
             text_secondary: Color32::from_rgb(0xC5, 0xCB, 0xD8),
-            text_muted: Color32::from_rgb(0x7E, 0x87, 0x9B),
+            text_muted: Color32::from_rgb(0x8A, 0x93, 0xA8),
             donation_row_bg: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 26),
             donation_row_border: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 68),
             donation_bar: GOLD_ACCENT,
-            donation_pill_bg: Color32::from_rgb(0xD9, 0x77, 0x06),
+            donation_pill_bg: Color32::from_rgb(0xB4, 0x53, 0x09),
             donation_pill_fg: Color32::from_rgb(0xFF, 0xFB, 0xEB),
             live_green: LIVE_GREEN,
-            scrim_color: Color32::from_rgba_unmultiplied(0, 0, 0, 155),
+            danger: Color32::from_rgb(0xF8, 0x71, 0x71),
+            warning: Color32::from_rgb(0xFB, 0xBF, 0x24),
+            shadow_color: Color32::from_rgba_unmultiplied(0x0D, 0x08, 0x1E, 130),
+            scrim_color: Color32::from_rgba_unmultiplied(0x07, 0x08, 0x10, 155),
             card_rounding: 10.0,
             button_rounding: 7.0,
             modal_rounding: 12.0,
@@ -130,21 +136,24 @@ pub fn spec_for(theme: UiTheme) -> ThemeSpec {
             border_subtle: Color32::from_rgb(0x23, 0x30, 0x47),
             border_hairline: Color32::from_rgb(0x18, 0x22, 0x34),
             glass_inner_bevel: Color32::TRANSPARENT,
-            accent: Color32::from_rgb(0x3B, 0x82, 0xF6),
+            accent: Color32::from_rgb(0x25, 0x63, 0xEB),
             accent_top: Color32::from_rgb(0x60, 0xA5, 0xFA),
-            accent_bottom: Color32::from_rgb(0x25, 0x63, 0xEB),
-            accent_soft: Color32::from_rgba_unmultiplied(0x3B, 0x82, 0xF6, 36),
+            accent_bottom: Color32::from_rgb(0x1D, 0x4E, 0xD8),
+            accent_soft: Color32::from_rgba_unmultiplied(0x3B, 0x82, 0xF6, 40),
             accent_text: Color32::WHITE,
             text_primary: Color32::from_rgb(0xF1, 0xF5, 0xF9),
             text_secondary: Color32::from_rgb(0xBF, 0xCB, 0xDC),
-            text_muted: Color32::from_rgb(0x7D, 0x90, 0xAA),
+            text_muted: Color32::from_rgb(0x88, 0x9B, 0xB5),
             donation_row_bg: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 26),
             donation_row_border: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 68),
             donation_bar: GOLD_ACCENT,
-            donation_pill_bg: Color32::from_rgb(0xD9, 0x77, 0x06),
+            donation_pill_bg: Color32::from_rgb(0xB4, 0x53, 0x09),
             donation_pill_fg: Color32::from_rgb(0xFF, 0xFB, 0xEB),
             live_green: LIVE_GREEN,
-            scrim_color: Color32::from_rgba_unmultiplied(0, 0, 0, 155),
+            danger: Color32::from_rgb(0xF8, 0x71, 0x71),
+            warning: Color32::from_rgb(0xFB, 0xBF, 0x24),
+            shadow_color: Color32::from_rgba_unmultiplied(0x05, 0x0C, 0x1C, 130),
+            scrim_color: Color32::from_rgba_unmultiplied(0x05, 0x09, 0x12, 155),
             card_rounding: 10.0,
             button_rounding: 7.0,
             modal_rounding: 12.0,
@@ -174,18 +183,21 @@ pub fn spec_for(theme: UiTheme) -> ThemeSpec {
             accent: Color32::from_rgb(0x10, 0xB9, 0x81),
             accent_top: Color32::from_rgb(0x34, 0xD3, 0x99),
             accent_bottom: Color32::from_rgb(0x05, 0x96, 0x69),
-            accent_soft: Color32::from_rgba_unmultiplied(0x10, 0xB9, 0x81, 36),
-            accent_text: Color32::WHITE,
+            accent_soft: Color32::from_rgba_unmultiplied(0x10, 0xB9, 0x81, 40),
+            accent_text: Color32::from_rgb(0x04, 0x1F, 0x17),
             text_primary: Color32::from_rgb(0xEC, 0xFD, 0xF5),
             text_secondary: Color32::from_rgb(0xB4, 0xD2, 0xC8),
-            text_muted: Color32::from_rgb(0x76, 0x9D, 0x90),
+            text_muted: Color32::from_rgb(0x82, 0xA8, 0x9B),
             donation_row_bg: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 26),
             donation_row_border: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 68),
             donation_bar: GOLD_ACCENT,
-            donation_pill_bg: Color32::from_rgb(0xD9, 0x77, 0x06),
+            donation_pill_bg: Color32::from_rgb(0xB4, 0x53, 0x09),
             donation_pill_fg: Color32::from_rgb(0xFF, 0xFB, 0xEB),
             live_green: LIVE_GREEN,
-            scrim_color: Color32::from_rgba_unmultiplied(0, 0, 0, 155),
+            danger: Color32::from_rgb(0xF8, 0x71, 0x71),
+            warning: Color32::from_rgb(0xFB, 0xBF, 0x24),
+            shadow_color: Color32::from_rgba_unmultiplied(0x04, 0x16, 0x11, 130),
+            scrim_color: Color32::from_rgba_unmultiplied(0x04, 0x0E, 0x0B, 155),
             card_rounding: 10.0,
             button_rounding: 7.0,
             modal_rounding: 12.0,
@@ -226,6 +238,9 @@ pub fn spec_for(theme: UiTheme) -> ThemeSpec {
             donation_pill_bg: GOLD_ACCENT,
             donation_pill_fg: Color32::from_rgb(0x09, 0x09, 0x0B),
             live_green: LIVE_GREEN,
+            danger: Color32::from_rgb(0xFC, 0xA5, 0xA5),
+            warning: Color32::from_rgb(0xFD, 0xE0, 0x47),
+            shadow_color: Color32::from_rgba_unmultiplied(0x09, 0x09, 0x0B, 145),
             scrim_color: Color32::from_rgba_unmultiplied(0, 0, 0, 175),
             card_rounding: 9.0,
             button_rounding: 7.0,
@@ -259,14 +274,17 @@ pub fn spec_for(theme: UiTheme) -> ThemeSpec {
             accent_soft: Color32::from_rgba_unmultiplied(0x0E, 0xA5, 0xE9, 54),
             accent_text: Color32::WHITE,
             text_primary: Color32::from_rgb(0x0A, 0x25, 0x40),
-            text_secondary: Color32::from_rgb(0x21, 0x4C, 0x73),
-            text_muted: Color32::from_rgb(0x47, 0x73, 0x99),
+            text_secondary: Color32::from_rgb(0x1E, 0x47, 0x6B),
+            text_muted: Color32::from_rgb(0x3B, 0x65, 0x8A),
             donation_row_bg: Color32::from_rgba_unmultiplied(0xFF, 0xF3, 0xC4, 236),
             donation_row_border: Color32::from_rgb(0xD9, 0x77, 0x06),
             donation_bar: Color32::from_rgb(0xD9, 0x77, 0x06),
             donation_pill_bg: Color32::from_rgb(0xB4, 0x53, 0x09),
             donation_pill_fg: Color32::WHITE,
             live_green: LIVE_GREEN_DARK,
+            danger: Color32::from_rgb(0xB9, 0x1C, 0x1C),
+            warning: Color32::from_rgb(0xB4, 0x53, 0x09),
+            shadow_color: Color32::from_rgba_unmultiplied(0x0B, 0x41, 0x6E, 56),
             scrim_color: Color32::from_rgba_unmultiplied(0x0C, 0x35, 0x59, 108),
             card_rounding: 13.0,
             button_rounding: 11.0,
@@ -294,20 +312,23 @@ pub fn spec_for(theme: UiTheme) -> ThemeSpec {
             border_subtle: Color32::from_rgba_unmultiplied(0x56, 0xCC, 0xF2, 132),
             border_hairline: Color32::from_rgba_unmultiplied(0x38, 0xBD, 0xF8, 86),
             glass_inner_bevel: Color32::from_rgba_unmultiplied(0xBA, 0xE6, 0xFD, 96),
-            accent: Color32::from_rgb(0x02, 0x84, 0xC7),
+            accent: Color32::from_rgb(0x03, 0x69, 0xA1),
             accent_top: Color32::from_rgb(0x22, 0xD3, 0xEE),
-            accent_bottom: Color32::from_rgb(0x0C, 0x59, 0x84),
+            accent_bottom: Color32::from_rgb(0x0C, 0x4A, 0x6E),
             accent_soft: Color32::from_rgba_unmultiplied(0x22, 0xD3, 0xEE, 58),
             accent_text: Color32::WHITE,
             text_primary: Color32::from_rgb(0xEC, 0xFE, 0xFF),
             text_secondary: Color32::from_rgb(0xBA, 0xE6, 0xFD),
-            text_muted: Color32::from_rgb(0x7D, 0xB8, 0xDA),
+            text_muted: Color32::from_rgb(0x88, 0xC2, 0xE2),
             donation_row_bg: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 34),
             donation_row_border: Color32::from_rgba_unmultiplied(0xFB, 0xBF, 0x24, 150),
             donation_bar: Color32::from_rgb(0xFB, 0xBF, 0x24),
-            donation_pill_bg: Color32::from_rgb(0xD9, 0x77, 0x06),
+            donation_pill_bg: Color32::from_rgb(0xB4, 0x53, 0x09),
             donation_pill_fg: Color32::from_rgb(0xFF, 0xFB, 0xEB),
             live_green: Color32::from_rgb(0x4A, 0xDE, 0x80),
+            danger: Color32::from_rgb(0xFC, 0xA5, 0xA5),
+            warning: Color32::from_rgb(0xFB, 0xBF, 0x24),
+            shadow_color: Color32::from_rgba_unmultiplied(0x02, 0x16, 0x2E, 130),
             scrim_color: Color32::from_rgba_unmultiplied(0x02, 0x0B, 0x18, 165),
             card_rounding: 13.0,
             button_rounding: 11.0,
@@ -335,20 +356,23 @@ pub fn spec_for(theme: UiTheme) -> ThemeSpec {
             border_subtle: Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 44),
             border_hairline: Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 24),
             glass_inner_bevel: Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 32),
-            accent: Color32::from_rgb(0xA8, 0x55, 0xF7),
+            accent: Color32::from_rgb(0x93, 0x33, 0xEA),
             accent_top: Color32::from_rgb(0xC0, 0x84, 0xFC),
             accent_bottom: Color32::from_rgb(0x7E, 0x22, 0xCE),
             accent_soft: Color32::from_rgba_unmultiplied(0xA8, 0x55, 0xF7, 56),
             accent_text: Color32::WHITE,
             text_primary: Color32::from_rgb(0xF8, 0xFA, 0xFC),
             text_secondary: Color32::from_rgb(0xCB, 0xD5, 0xE1),
-            text_muted: Color32::from_rgb(0x8B, 0x99, 0xB5),
+            text_muted: Color32::from_rgb(0x96, 0xA4, 0xBF),
             donation_row_bg: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 30),
             donation_row_border: Color32::from_rgba_unmultiplied(0xFB, 0xBF, 0x24, 128),
             donation_bar: GOLD_ACCENT,
-            donation_pill_bg: Color32::from_rgb(0xD9, 0x77, 0x06),
+            donation_pill_bg: Color32::from_rgb(0xB4, 0x53, 0x09),
             donation_pill_fg: Color32::from_rgb(0xFF, 0xFB, 0xEB),
             live_green: LIVE_GREEN,
+            danger: Color32::from_rgb(0xF8, 0x71, 0x71),
+            warning: Color32::from_rgb(0xFB, 0xBF, 0x24),
+            shadow_color: Color32::from_rgba_unmultiplied(0x10, 0x08, 0x24, 130),
             scrim_color: Color32::from_rgba_unmultiplied(0x04, 0x06, 0x10, 165),
             card_rounding: 12.0,
             button_rounding: 9.0,
@@ -381,28 +405,66 @@ pub fn apply_visuals(ctx: &egui::Context, s: ThemeSpec) {
     visuals.widgets.inactive.bg_fill = s.bg_card;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, s.border_subtle);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.2_f32, s.text_primary);
-    visuals.widgets.inactive.rounding = Rounding::same(s.button_rounding);
+    visuals.widgets.inactive.rounding = Rounding::same(4.5);
     visuals.widgets.hovered.bg_fill = s.bg_hover;
     visuals.widgets.hovered.bg_stroke = Stroke::new(1.2_f32, s.accent);
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.4_f32, s.text_primary);
-    visuals.widgets.hovered.rounding = Rounding::same(s.button_rounding);
+    visuals.widgets.hovered.rounding = Rounding::same(4.5);
     visuals.widgets.active.bg_fill = s.accent;
     visuals.widgets.active.bg_stroke = Stroke::new(1.2_f32, s.accent_top);
     visuals.widgets.active.fg_stroke = Stroke::new(1.4_f32, s.accent_text);
-    visuals.widgets.active.rounding = Rounding::same(s.button_rounding);
+    visuals.widgets.active.rounding = Rounding::same(4.5);
     visuals.selection.bg_fill = s.accent;
-    visuals.selection.stroke = Stroke::new(1.0_f32, s.accent_text);
+    visuals.selection.stroke =
+        Stroke::new(1.8_f32, if s.is_light { s.accent } else { s.accent_top });
     visuals.window_shadow = egui::epaint::Shadow {
         offset: Vec2::new(0.0, 10.0),
         blur: 28.0,
         spread: 0.0,
-        color: if s.is_light {
-            Color32::from_rgba_unmultiplied(0x0B, 0x41, 0x6E, 52)
-        } else {
-            Color32::from_rgba_unmultiplied(0, 0, 0, 115)
-        },
+        color: s.shadow_color,
     };
     ctx.set_visuals(visuals);
+}
+
+/// Computes WCAG 2.x relative luminance for an sRGB color.
+pub fn relative_luminance(c: Color32) -> f32 {
+    fn channel(v: u8) -> f32 {
+        let s = v as f32 / 255.0;
+        if s <= 0.03928 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+}
+
+/// Computes WCAG contrast ratio between two opaque colors (range 1.0..=21.0).
+pub fn contrast_ratio(a: Color32, b: Color32) -> f32 {
+    let la = relative_luminance(a);
+    let lb = relative_luminance(b);
+    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+/// Returns white or deep slate text with the highest WCAG contrast against `bg`.
+pub fn contrast_text_for(bg: Color32) -> Color32 {
+    let dark = Color32::from_rgb(0x09, 0x13, 0x20);
+    if contrast_ratio(Color32::WHITE, bg) >= contrast_ratio(dark, bg) {
+        Color32::WHITE
+    } else {
+        dark
+    }
+}
+
+/// Draws a keyboard focus outline around custom interactive widgets when focused via Tab.
+pub fn paint_focus_ring(painter: &egui::Painter, rect: Rect, rounding: f32, s: ThemeSpec) {
+    let ring_color = if s.is_light { s.accent } else { s.accent_top };
+    painter.rect_stroke(
+        rect.expand(1.5),
+        Rounding::same(rounding + 1.5),
+        Stroke::new(2.0_f32, ring_color),
+    );
 }
 
 #[derive(Default)]
@@ -460,6 +522,13 @@ fn generate_backdrop_texture(ctx: &egui::Context, kind: BackdropKind) -> Texture
     const H: usize = 320;
     let mut rgba = vec![255u8; W * H * 4];
 
+    const BAYER4: [[f32; 4]; 4] = [
+        [0.0 / 16.0, 8.0 / 16.0, 2.0 / 16.0, 10.0 / 16.0],
+        [12.0 / 16.0, 4.0 / 16.0, 14.0 / 16.0, 6.0 / 16.0],
+        [3.0 / 16.0, 11.0 / 16.0, 1.0 / 16.0, 9.0 / 16.0],
+        [15.0 / 16.0, 7.0 / 16.0, 13.0 / 16.0, 5.0 / 16.0],
+    ];
+
     for y in 0..H {
         let v = y as f32 / (H - 1) as f32;
         for x in 0..W {
@@ -470,10 +539,12 @@ fn generate_backdrop_texture(ctx: &egui::Context, kind: BackdropKind) -> Texture
                 BackdropKind::FrostedAurora => sample_frosted_aurora(u, v),
                 BackdropKind::None => [0.0, 0.0, 0.0],
             };
+            // Ordered Bayer dithering eliminates 8-bit gradient banding stripes.
+            let dither = BAYER4[y & 3][x & 3] - 0.5;
             let idx = (y * W + x) * 4;
-            rgba[idx] = rgb[0].clamp(0.0, 255.0) as u8;
-            rgba[idx + 1] = rgb[1].clamp(0.0, 255.0) as u8;
-            rgba[idx + 2] = rgb[2].clamp(0.0, 255.0) as u8;
+            rgba[idx] = (rgb[0] + dither).clamp(0.0, 255.0) as u8;
+            rgba[idx + 1] = (rgb[1] + dither).clamp(0.0, 255.0) as u8;
+            rgba[idx + 2] = (rgb[2] + dither).clamp(0.0, 255.0) as u8;
             rgba[idx + 3] = 255;
         }
     }
@@ -668,13 +739,14 @@ pub fn styled_primary_button(
     s: ThemeSpec,
 ) -> egui::Response {
     if s.style != SurfaceStyle::FrutigerAero {
-        return ui.add(
+        let resp = ui.add(
             egui::Button::new(
                 RichText::new(label)
                     .color(s.accent_text)
                     .size(12.5)
                     .strong(),
             )
+            .wrap_mode(egui::TextWrapMode::Extend)
             .fill(s.accent)
             .stroke(if s.style == SurfaceStyle::FrostedGlass {
                 Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 58))
@@ -684,6 +756,10 @@ pub fn styled_primary_button(
             .rounding(Rounding::same(s.button_rounding))
             .min_size(min_size),
         );
+        if resp.has_focus() {
+            paint_focus_ring(ui.painter(), resp.rect, s.button_rounding, s);
+        }
+        return resp;
     }
 
     let font_id = egui::FontId::proportional(12.5);
@@ -698,52 +774,40 @@ pub fn styled_primary_button(
     let painter = ui.painter();
     let r = s.button_rounding;
 
-    // Soft drop shadow
+    // Accent-tinted drop shadow matching the button's color family.
     let shadow_rect = rect.translate(Vec2::new(0.0, 2.0));
     painter.rect_filled(
         shadow_rect,
         Rounding::same(r),
-        Color32::from_rgba_unmultiplied(0x03, 0x3D, 0x66, if s.is_light { 42 } else { 85 }),
-    );
-
-    // Base rich gel fill (brightens on hover, deepens when pressed)
-    let base_fill = if resp.is_pointer_button_down_on() {
-        s.accent_bottom
-    } else if resp.hovered() {
-        s.accent_top
-    } else {
-        s.accent
-    };
-    painter.rect_filled(rect, Rounding::same(r), base_fill);
-
-    // Lower darker depth band
-    let lower = Rect::from_min_max(pos2(rect.min.x, rect.center().y), rect.max);
-    painter.rect_filled(
-        lower,
-        Rounding {
-            nw: 0.0,
-            ne: 0.0,
-            sw: r,
-            se: r,
-        },
         Color32::from_rgba_unmultiplied(
             s.accent_bottom.r(),
             s.accent_bottom.g(),
             s.accent_bottom.b(),
-            if resp.hovered() { 115 } else { 155 },
+            if s.is_light { 56 } else { 96 },
         ),
     );
 
-    // Smooth Frutiger Aero upper gloss sheen (soft vertical gradient, no hard mid-text seam)
+    // Base rich gel fill with smooth full-height gradient (no hard mid-button seam).
+    let (top_fill, bottom_fill) = if resp.is_pointer_button_down_on() {
+        (s.accent, s.accent_bottom)
+    } else if resp.hovered() {
+        (s.accent_top, s.accent)
+    } else {
+        (s.accent, s.accent_bottom)
+    };
+    painter.rect_filled(rect, Rounding::same(r), top_fill);
+    paint_vertical_gradient(painter, rect.shrink(1.0), top_fill, bottom_fill);
+
+    // Smooth upper glass gloss fading cleanly to transparent.
     let gloss = Rect::from_min_max(
         pos2(rect.min.x + 3.0, rect.min.y + 1.5),
-        pos2(rect.max.x - 3.0, rect.min.y + rect.height() * 0.50),
+        pos2(rect.max.x - 3.0, rect.min.y + rect.height() * 0.56),
     );
     paint_vertical_gradient(
         painter,
         gloss,
-        Color32::from_rgba_unmultiplied(255, 255, 255, if resp.hovered() { 130 } else { 112 }),
-        Color32::from_rgba_unmultiplied(255, 255, 255, 16),
+        Color32::from_rgba_unmultiplied(255, 255, 255, if resp.hovered() { 116 } else { 96 }),
+        Color32::from_rgba_unmultiplied(255, 255, 255, 0),
     );
 
     // Bottom aqua rim glow on hover
@@ -781,11 +845,14 @@ pub fn styled_primary_button(
         ui.painter().layout_no_wrap(
             label.to_string(),
             egui::FontId::proportional(12.5),
-            Color32::from_rgba_unmultiplied(0, 24, 52, 185),
+            Color32::from_rgba_unmultiplied(0, 24, 52, 160),
         ),
         Color32::TRANSPARENT,
     );
     painter.galley(text_pos, galley, s.accent_text);
+    if resp.has_focus() {
+        paint_focus_ring(painter, rect, r, s);
+    }
     resp
 }
 
@@ -808,16 +875,13 @@ pub fn styled_secondary_button(
 
     if s.style != SurfaceStyle::FrutigerAero {
         let fg = if selected {
-            if accent_override.is_some() {
-                accent
-            } else {
-                s.text_primary
-            }
+            s.text_primary
         } else {
             s.text_secondary
         };
-        return ui.add(
+        let resp = ui.add(
             egui::Button::new(RichText::new(label).color(fg).size(11.8).strong())
+                .wrap_mode(egui::TextWrapMode::Extend)
                 .fill(if selected { soft } else { s.bg_card })
                 .stroke(Stroke::new(
                     1.0_f32,
@@ -826,11 +890,15 @@ pub fn styled_secondary_button(
                 .rounding(Rounding::same(s.button_rounding))
                 .min_size(min_size),
         );
+        if resp.has_focus() {
+            paint_focus_ring(ui.painter(), resp.rect, s.button_rounding, s);
+        }
+        return resp;
     }
 
     let font_id = egui::FontId::proportional(11.8);
     let fg = if selected {
-        Color32::WHITE
+        contrast_text_for(accent)
     } else {
         s.text_primary
     };
@@ -852,10 +920,10 @@ pub fn styled_secondary_button(
     };
     painter.rect_filled(rect, Rounding::same(r), fill);
 
-    // Smooth vertical glass sheen behind text
+    // Smooth vertical glass sheen behind text fading cleanly to transparent.
     let gloss = Rect::from_min_max(
         pos2(rect.min.x + 3.0, rect.min.y + 1.5),
-        pos2(rect.max.x - 3.0, rect.min.y + rect.height() * 0.50),
+        pos2(rect.max.x - 3.0, rect.min.y + rect.height() * 0.56),
     );
     paint_vertical_gradient(
         painter,
@@ -865,14 +933,14 @@ pub fn styled_secondary_button(
             255,
             255,
             if selected {
-                102
+                86
             } else if s.is_light {
-                155
+                140
             } else {
                 44
             },
         ),
-        Color32::from_rgba_unmultiplied(255, 255, 255, 8),
+        Color32::from_rgba_unmultiplied(255, 255, 255, 0),
     );
 
     painter.rect_stroke(
@@ -900,41 +968,45 @@ pub fn styled_secondary_button(
         rect.center().y - galley.size().y * 0.5,
     );
     painter.galley(text_pos, galley, fg);
+    if resp.has_focus() {
+        paint_focus_ring(painter, rect, r, s);
+    }
     resp
 }
 
 pub fn draw_platform_badge(ui: &mut egui::Ui, platform: Platform, size: f32, s: ThemeSpec) {
     let p_col = platform_color(platform);
+    let label = platform.short_label();
+    let font_id = egui::FontId::proportional(size.max(10.0));
+    const BADGE_MIN_WIDTH: f32 = 26.0;
+
     if s.is_light {
-        // Vivid glossy gem badges for high readability on light Aero surfaces
+        // Vivid glossy gem badges with >=4.5:1 WCAG contrast on light Aero surfaces.
         let fill = match platform {
             Platform::Twitch => Color32::from_rgb(0x7C, 0x3A, 0xED),
             Platform::YouTube => Color32::from_rgb(0xDC, 0x26, 0x26),
-            Platform::Kick => Color32::from_rgb(0x16, 0xA3, 0x4A),
+            Platform::Kick => Color32::from_rgb(0x15, 0x80, 0x3D),
         };
-        let label = platform.short_label();
-        let font_id = egui::FontId::proportional(size);
         let galley = ui
             .painter()
             .layout_no_wrap(label.to_string(), font_id, Color32::WHITE);
-        let desired = Vec2::new((galley.size().x + 11.0).max(20.0), galley.size().y + 5.0);
+        let desired = Vec2::new(
+            (galley.size().x + 11.0).max(BADGE_MIN_WIDTH),
+            galley.size().y + 5.0,
+        );
         let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
         let painter = ui.painter();
         let r = 5.0;
         painter.rect_filled(rect, Rounding::same(r), fill);
         let gloss = Rect::from_min_max(
-            pos2(rect.min.x + 1.0, rect.min.y + 1.0),
-            pos2(rect.max.x - 1.0, rect.center().y),
+            pos2(rect.min.x + 1.5, rect.min.y + 1.0),
+            pos2(rect.max.x - 1.5, rect.min.y + rect.height() * 0.58),
         );
-        painter.rect_filled(
+        paint_vertical_gradient(
+            painter,
             gloss,
-            Rounding {
-                nw: r - 1.0,
-                ne: r - 1.0,
-                sw: 1.0,
-                se: 1.0,
-            },
-            Color32::from_rgba_unmultiplied(255, 255, 255, 58),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 62),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 0),
         );
         painter.rect_stroke(
             rect,
@@ -958,29 +1030,39 @@ pub fn draw_platform_badge(ui: &mut egui::Ui, platform: Platform, size: f32, s: 
         Platform::Kick => Color32::from_rgb(0x86, 0xEF, 0xAC),
     };
     let bg = Color32::from_rgba_unmultiplied(p_col.r(), p_col.g(), p_col.b(), 46);
-    egui::Frame::none()
-        .fill(bg)
-        .rounding(Rounding::same(if s.style == SurfaceStyle::FrutigerAero {
-            6.0
-        } else {
-            4.0
-        }))
-        .stroke(Stroke::new(
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font_id, fg);
+    let desired = Vec2::new(
+        (galley.size().x + 11.0).max(BADGE_MIN_WIDTH),
+        galley.size().y + 4.0,
+    );
+    let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
+    let painter = ui.painter();
+    let r = if s.style == SurfaceStyle::FrutigerAero {
+        6.0
+    } else {
+        4.0
+    };
+    painter.rect_filled(rect, Rounding::same(r), bg);
+    painter.rect_stroke(
+        rect,
+        Rounding::same(r),
+        Stroke::new(
             1.0_f32,
             Color32::from_rgba_unmultiplied(p_col.r(), p_col.g(), p_col.b(), 125),
-        ))
-        .inner_margin(egui::Margin::symmetric(5.5, 1.5))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(platform.short_label())
-                    .color(fg)
-                    .strong()
-                    .size(size),
-            );
-        });
+        ),
+    );
+    painter.galley(
+        pos2(
+            rect.center().x - galley.size().x * 0.5,
+            rect.center().y - galley.size().y * 0.5,
+        ),
+        galley,
+        fg,
+    );
 }
 
 pub fn draw_role_pill(ui: &mut egui::Ui, label: &str, color: Color32, size: f32, s: ThemeSpec) {
+    let pill_size = size.max(10.0);
     if s.is_light {
         let fill = if label == "HOST" {
             Color32::from_rgb(0xB4, 0x53, 0x09)
@@ -996,7 +1078,7 @@ pub fn draw_role_pill(ui: &mut egui::Ui, label: &str, color: Color32, size: f32,
                     RichText::new(label)
                         .color(Color32::WHITE)
                         .strong()
-                        .size(size),
+                        .size(pill_size),
                 );
             });
         return;
@@ -1012,7 +1094,34 @@ pub fn draw_role_pill(ui: &mut egui::Ui, label: &str, color: Color32, size: f32,
         ))
         .inner_margin(egui::Margin::symmetric(5.0, 1.0))
         .show(ui, |ui| {
-            ui.label(RichText::new(label).color(color).strong().size(size));
+            ui.label(RichText::new(label).color(color).strong().size(pill_size));
+        });
+}
+
+/// Renders an explicit inline error message with accessible contrast and clear copy.
+pub fn draw_error_banner(ui: &mut egui::Ui, message: &str, s: ThemeSpec) {
+    let bg = Color32::from_rgba_unmultiplied(
+        s.danger.r(),
+        s.danger.g(),
+        s.danger.b(),
+        if s.is_light { 24 } else { 30 },
+    );
+    let border = Color32::from_rgba_unmultiplied(
+        s.danger.r(),
+        s.danger.g(),
+        s.danger.b(),
+        if s.is_light { 145 } else { 120 },
+    );
+    egui::Frame::none()
+        .fill(bg)
+        .rounding(Rounding::same(s.button_rounding.min(8.0)))
+        .stroke(Stroke::new(1.0_f32, border))
+        .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(
+                egui::Label::new(RichText::new(message).color(s.danger).size(12.0).strong()).wrap(),
+            );
         });
 }
 
@@ -1092,10 +1201,11 @@ pub fn draw_theme_preview_card(
     name: &str,
     subtitle: &str,
     selected: bool,
+    card_width: f32,
     active_spec: ThemeSpec,
 ) -> bool {
     let cand = spec_for(candidate);
-    let desired = Vec2::new(118.0, 72.0);
+    let desired = Vec2::new(card_width, 74.0);
     let (rect, resp) = ui.allocate_exact_size(desired, egui::Sense::click());
     let painter = ui.painter();
     let r = active_spec.card_rounding.min(10.0);
@@ -1119,21 +1229,20 @@ pub fn draw_theme_preview_card(
     let inner_strip = strip.shrink(1.0);
     paint_vertical_gradient(painter, inner_strip, c0, c1);
 
-    // Mini glossy sheen + accent pill inside preview
+    // Smooth glossy sheen + accent pill inside preview (no hard seam)
     if cand.style == SurfaceStyle::FrutigerAero {
         let gloss = Rect::from_min_max(
             inner_strip.min,
-            pos2(inner_strip.max.x, inner_strip.center().y),
+            pos2(
+                inner_strip.max.x,
+                inner_strip.min.y + inner_strip.height() * 0.58,
+            ),
         );
-        painter.rect_filled(
+        paint_vertical_gradient(
+            painter,
             gloss,
-            Rounding {
-                nw: 5.0,
-                ne: 5.0,
-                sw: 1.0,
-                se: 1.0,
-            },
             Color32::from_rgba_unmultiplied(255, 255, 255, if cand.is_light { 125 } else { 52 }),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 0),
         );
         // Tiny decorative bubble dot
         painter.circle_stroke(
@@ -1154,7 +1263,7 @@ pub fn draw_theme_preview_card(
         Stroke::new(1.0_f32, cand.border_subtle),
     );
 
-    // Title & subtitle
+    // Title & subtitle (readable >=10.5pt)
     painter.text(
         pos2(rect.min.x + 8.0, rect.min.y + 46.0),
         egui::Align2::LEFT_CENTER,
@@ -1163,10 +1272,10 @@ pub fn draw_theme_preview_card(
         active_spec.text_primary,
     );
     painter.text(
-        pos2(rect.min.x + 8.0, rect.min.y + 61.0),
+        pos2(rect.min.x + 8.0, rect.min.y + 62.0),
         egui::Align2::LEFT_CENTER,
         subtitle,
-        egui::FontId::proportional(9.8),
+        egui::FontId::proportional(10.5),
         active_spec.text_muted,
     );
 
@@ -1182,6 +1291,91 @@ pub fn draw_theme_preview_card(
         Rounding::same(r),
         Stroke::new(if selected { 2.0_f32 } else { 1.0_f32 }, border_col),
     );
+    if resp.has_focus() {
+        paint_focus_ring(painter, rect, r, active_spec);
+    }
 
     resp.clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn composite_over(fg: Color32, bg: Color32) -> Color32 {
+        let a = fg.a() as f32 / 255.0;
+        let mix = |f: u8, b: u8| -> u8 {
+            ((f as f32) * a + (b as f32) * (1.0 - a))
+                .round()
+                .clamp(0.0, 255.0) as u8
+        };
+        Color32::from_rgb(
+            mix(fg.r(), bg.r()),
+            mix(fg.g(), bg.g()),
+            mix(fg.b(), bg.b()),
+        )
+    }
+
+    #[test]
+    fn all_themes_meet_wcag_aa_contrast_for_core_ui_tokens() {
+        for theme in UiTheme::ALL {
+            let s = spec_for(theme);
+            let base = if s.is_light {
+                Color32::from_rgb(0xE8, 0xF7, 0xFF)
+            } else {
+                Color32::from_rgb(0x0B, 0x0C, 0x10)
+            };
+            let modal_bg = composite_over(s.bg_modal, base);
+            let card_bg = composite_over(s.bg_card, base);
+
+            let accent_cr = contrast_ratio(s.accent_text, s.accent);
+            assert!(
+                accent_cr >= 4.5,
+                "{theme:?} accent_text on accent failed AA: {accent_cr:.2}"
+            );
+
+            let primary_cr = contrast_ratio(s.text_primary, card_bg);
+            assert!(
+                primary_cr >= 7.0,
+                "{theme:?} text_primary on card failed: {primary_cr:.2}"
+            );
+
+            let secondary_cr = contrast_ratio(s.text_secondary, card_bg);
+            assert!(
+                secondary_cr >= 4.5,
+                "{theme:?} text_secondary on card failed AA: {secondary_cr:.2}"
+            );
+
+            let danger_cr = contrast_ratio(s.danger, modal_bg);
+            assert!(
+                danger_cr >= 4.5,
+                "{theme:?} danger on modal failed AA: {danger_cr:.2}"
+            );
+
+            let don_cr = contrast_ratio(s.donation_pill_fg, s.donation_pill_bg);
+            assert!(
+                don_cr >= 4.5,
+                "{theme:?} donation pill failed AA: {don_cr:.2}"
+            );
+        }
+    }
+
+    #[test]
+    fn contrast_text_picks_readable_foreground_on_any_button_color() {
+        let swatches = [
+            Color32::from_rgb(0x53, 0xFC, 0x18), // Kick bright green
+            Color32::from_rgb(0xF5, 0x9E, 0x0B), // Gold
+            Color32::from_rgb(0x7C, 0x3A, 0xED), // Twitch violet
+            Color32::from_rgb(0xDC, 0x26, 0x26), // YouTube red
+            Color32::from_rgb(0x15, 0x80, 0x3D), // Kick dark green
+        ];
+        for bg in swatches {
+            let fg = contrast_text_for(bg);
+            let cr = contrast_ratio(fg, bg);
+            assert!(
+                cr >= 4.5,
+                "contrast_text_for({bg:?}) yielded {fg:?} with low ratio {cr:.2}"
+            );
+        }
+    }
 }

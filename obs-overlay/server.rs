@@ -14,6 +14,7 @@ const MAX_REQUEST_BYTES: usize = 4096;
 const BROADCAST_CAPACITY: usize = 128;
 const MAX_OVERLAY_CONNECTIONS: usize = 32;
 const OVERLAY_HTML: &str = include_str!("index.html");
+const OVERLAY_ICON: &[u8] = include_bytes!("../assets/icon.png");
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -156,7 +157,8 @@ pub fn build_overlay_url(port: u16, settings: &AppSettings) -> String {
 fn overlay_csp_header() -> &'static str {
     static CSP: OnceLock<String> = OnceLock::new();
     CSP.get_or_init(|| {
-        let mut img_sources = Vec::with_capacity(ALLOWED_EMOTE_HOSTS.len() * 2);
+        let mut img_sources = Vec::with_capacity(ALLOWED_EMOTE_HOSTS.len() * 2 + 1);
+        img_sources.push("'self'".to_string());
         for host in ALLOWED_EMOTE_HOSTS {
             img_sources.push(format!("https://{host}"));
             img_sources.push(format!("https://*.{host}"));
@@ -315,6 +317,20 @@ async fn handle_connection(
             let _ = stream.write_all(body).await;
             let _ = stream.flush().await;
         }
+        Some("/icon.png") => {
+            let header = format!(
+                "HTTP/1.1 200 OK\r\n\
+                 Content-Type: image/png\r\n\
+                 Content-Length: {}\r\n\
+                 Cache-Control: public, max-age=86400\r\n\
+                 X-Content-Type-Options: nosniff\r\n\
+                 Connection: close\r\n\r\n",
+                OVERLAY_ICON.len()
+            );
+            let _ = stream.write_all(header.as_bytes()).await;
+            let _ = stream.write_all(OVERLAY_ICON).await;
+            let _ = stream.flush().await;
+        }
         Some("/events") => {
             let header = "HTTP/1.1 200 OK\r\n\
                           Content-Type: text/event-stream\r\n\
@@ -469,6 +485,16 @@ mod tests {
         assert!(OVERLAY_HTML.contains("EventSource(\"/events\")"));
         assert!(OVERLAY_HTML.contains("theme-frutiger_aero"));
         assert!(!OVERLAY_HTML.contains("innerHTML"));
+        assert!(OVERLAY_HTML.contains("property=\"og:title\""));
+        assert!(OVERLAY_HTML.contains("property=\"og:image\""));
+        assert!(OVERLAY_HTML.contains("slashed-zero"));
+        assert!(OVERLAY_HTML.contains("isolation: isolate"));
+        assert!(OVERLAY_HTML.contains("prefers-reduced-motion: reduce"));
+        assert!(OVERLAY_HTML.contains("hanging-punctuation"));
+        assert!(OVERLAY_HTML.contains(":focus-visible"));
+        assert!(OVERLAY_HTML.contains("min-width: 1.45em"));
+        assert!(OVERLAY_ICON.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert!(overlay_csp_header().contains("img-src 'self'"));
         assert!(overlay_csp_header().contains("https://cdn.7tv.app"));
         assert!(!overlay_csp_header().contains("img-src https:;"));
     }

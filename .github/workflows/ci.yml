@@ -58,8 +58,8 @@ jobs:
         run: cargo build --release
 
   check-macos:
-    name: Test, Lint & Build (macos-latest, best-effort)
-    runs-on: macos-latest
+    name: Test, Lint & Build (macos-15-intel, best-effort)
+    runs-on: macos-15-intel
     continue-on-error: true
     steps:
       - name: Checkout repository

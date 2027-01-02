@@ -81,8 +81,8 @@ jobs:
           path: dist/${{ matrix.artifact_name }}
 
   build-macos:
-    name: Build (MultiChat-Viewer-macos-arm64, best-effort)
-    runs-on: macos-latest
+    name: Build (macOS x64 + arm64, best-effort)
+    runs-on: macos-15-intel
     continue-on-error: true
     steps:
       - name: Checkout repository
@@ -92,6 +92,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+          targets: aarch64-apple-darwin
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
@@ -105,20 +106,23 @@ jobs:
       - name: Verify code quality (Clippy)
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Build release binary
-        run: cargo build --release
+      - name: Build release binaries (x64 & arm64)
+        run: |
+          cargo build --release
+          cargo build --release --target aarch64-apple-darwin
 
-      - name: Stage binary artifact
+      - name: Stage binary artifacts
         shell: bash
         run: |
           mkdir -p dist
-          cp "target/release/multichat-viewer-rust" "dist/MultiChat-Viewer-macos-arm64"
+          cp "target/release/multichat-viewer-rust" "dist/MultiChat-Viewer-macos-x64"
+          cp "target/aarch64-apple-darwin/release/multichat-viewer-rust" "dist/MultiChat-Viewer-macos-arm64"
 
-      - name: Upload artifact
+      - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: MultiChat-Viewer-macos-arm64
-          path: dist/MultiChat-Viewer-macos-arm64
+          name: MultiChat-Viewer-macos
+          path: dist/MultiChat-Viewer-macos-*
 
   publish:
     name: Publish GitHub Release
@@ -148,7 +152,7 @@ jobs:
       - name: Generate SHA256SUMS.txt
         working-directory: dist
         run: |
-          chmod +x MultiChat-Viewer-linux-x64 MultiChat-Viewer-macos-arm64 2>/dev/null || true
+          chmod +x MultiChat-Viewer-linux-x64 MultiChat-Viewer-macos-* 2>/dev/null || true
           sha256sum MultiChat-Viewer-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 

@@ -94,6 +94,8 @@ pub enum ObsOverlayTheme {
     Minimal,
     Compact,
     FrutigerAero,
+    AquaNight,
+    FrostedAurora,
 }
 
 impl ObsOverlayTheme {
@@ -103,6 +105,8 @@ impl ObsOverlayTheme {
             ObsOverlayTheme::Minimal => "minimal",
             ObsOverlayTheme::Compact => "compact",
             ObsOverlayTheme::FrutigerAero => "frutiger_aero",
+            ObsOverlayTheme::AquaNight => "aqua_night",
+            ObsOverlayTheme::FrostedAurora => "frosted_aurora",
         }
     }
 }
@@ -158,6 +162,11 @@ pub struct AppSettings {
     pub tts_donations_only: bool,
     pub tts_rate: f32,
     pub tts_volume: f32,
+    pub sound_alerts_enabled: bool,
+    pub sound_alert_donations: bool,
+    pub sound_alert_highlights: bool,
+    pub sound_alert_volume: f32,
+    pub sound_alert_cooldown_secs: u16,
     pub font_size: f32,
     pub highlight_words: String,
     pub ignore_bot_commands: bool,
@@ -170,6 +179,9 @@ pub struct AppSettings {
     pub obs_overlay_font_size: u16,
     pub obs_overlay_show_badges: bool,
     pub obs_overlay_show_timestamps: bool,
+    pub obs_overlay_align_top: bool,
+    pub obs_overlay_donations_only: bool,
+    pub obs_overlay_platform: Option<Platform>,
     pub animate_emotes: bool,
 }
 
@@ -186,6 +198,11 @@ impl Default for AppSettings {
             tts_donations_only: false,
             tts_rate: 1.0,
             tts_volume: 1.0,
+            sound_alerts_enabled: false,
+            sound_alert_donations: true,
+            sound_alert_highlights: true,
+            sound_alert_volume: 0.7,
+            sound_alert_cooldown_secs: 3,
             font_size: 14.0,
             highlight_words: String::new(),
             ignore_bot_commands: false,
@@ -198,6 +215,9 @@ impl Default for AppSettings {
             obs_overlay_font_size: 16,
             obs_overlay_show_badges: true,
             obs_overlay_show_timestamps: false,
+            obs_overlay_align_top: false,
+            obs_overlay_donations_only: false,
+            obs_overlay_platform: None,
             animate_emotes: true,
         }
     }

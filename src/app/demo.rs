@@ -1,0 +1,287 @@
+use super::MultiChatApp;
+use crate::types::{
+    ChatMessage, ConnectedStream, Language, MessageToken, Platform, ReplyTo, StreamStatus,
+};
+
+impl MultiChatApp {
+    pub(super) fn load_demo_data(&mut self) {
+        use jiff::ZonedDateTime;
+
+        self.streams = vec![
+            ConnectedStream {
+                id: "twitch:ignx_live".into(),
+                platform: Platform::Twitch,
+                channel_name: "ignx_live".into(),
+                url: "https://twitch.tv/ignx_live".into(),
+                status: StreamStatus::Connected,
+            },
+            ConnectedStream {
+                id: "youtube:dQw4w9WgXcQ".into(),
+                platform: Platform::YouTube,
+                channel_name: "Ignx Live".into(),
+                url: "https://youtube.com/watch?v=dQw4w9WgXcQ".into(),
+                status: StreamStatus::Connected,
+            },
+            ConnectedStream {
+                id: "kick:ignx".into(),
+                platform: Platform::Kick,
+                channel_name: "ignx".into(),
+                url: "https://kick.com/ignx".into(),
+                status: StreamStatus::Connected,
+            },
+        ];
+
+        let now = ZonedDateTime::now();
+        let samples = match self.settings.language {
+            Language::En => vec![
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "ignx_live".into(),
+                    author_color: "#9146FF".into(),
+                    is_owner: true,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Welcome to the stream! Testing MultiChat in Rust with Twitch, YouTube, and Kick.".into(),
+                    )],
+                    raw_text: "Welcome to the stream! Testing MultiChat in Rust with Twitch, YouTube, and Kick.".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::YouTube,
+                    author_name: "ElenaDev".into(),
+                    author_color: "#38BDF8".into(),
+                    is_owner: false,
+                    is_moderator: true,
+                    tokens: vec![MessageToken::Text(
+                        "Feels super smooth and the new design styles look awesome!".into(),
+                    )],
+                    raw_text: "Feels super smooth and the new design styles look awesome!".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Kick,
+                    author_name: "KuroGG".into(),
+                    author_color: "#53FC18".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Finally reading Kick and Twitch in one window without opening 3 browsers".into(),
+                    )],
+                    raw_text: "Finally reading Kick and Twitch in one window without opening 3 browsers".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: Some(ReplyTo {
+                        user: "ignx_live".into(),
+                        text: "Testing MultiChat in Rust...".into(),
+                    }),
+                },
+                ChatMessage {
+                    platform: Platform::YouTube,
+                    author_name: "Carlos_99".into(),
+                    author_color: "#F97316".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Here's a coffee to keep building in Rust!".into(),
+                    )],
+                    raw_text: "Here's a coffee to keep building in Rust!".into(),
+                    timestamp: now.clone(),
+                    is_donation: true,
+                    donation_text: Some("Super Chat $5.00".into()),
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "Mod_Vega".into(),
+                    author_color: "#22C55E".into(),
+                    is_owner: false,
+                    is_moderator: true,
+                    tokens: vec![MessageToken::Text(
+                        "Remember the repo is open source under the MIT license".into(),
+                    )],
+                    raw_text: "Remember the repo is open source under the MIT license".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Kick,
+                    author_name: "NovaStream".into(),
+                    author_color: "#EC4899".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: Vec::new(),
+                    raw_text: String::new(),
+                    timestamp: now.clone(),
+                    is_donation: true,
+                    donation_text: Some("gifted 5 subscriptions".into()),
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "Fer_Rust".into(),
+                    author_color: "#A78BFA".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "How much RAM does this use? Probably under 40 MB compared to Electron".into(),
+                    )],
+                    raw_text: "How much RAM does this use? Probably under 40 MB compared to Electron".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "SoraClips".into(),
+                    author_color: "#FACC15".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Plus auto-reconnect and 7TV/BTTV/FFZ emotes, 10/10!".into(),
+                    )],
+                    raw_text: "Plus auto-reconnect and 7TV/BTTV/FFZ emotes, 10/10!".into(),
+                    timestamp: now,
+                    is_donation: true,
+                    donation_text: Some("resubscribed (6 months) with Prime".into()),
+                    reply_to: None,
+                },
+            ],
+            Language::Es => vec![
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "ignx_live".into(),
+                    author_color: "#9146FF".into(),
+                    is_owner: true,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "¡Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
+                    )],
+                    raw_text: "¡Bienvenidos al directo! Probando el multichat en Rust con Twitch, YouTube y Kick.".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::YouTube,
+                    author_name: "ElenaDev".into(),
+                    author_color: "#38BDF8".into(),
+                    is_owner: false,
+                    is_moderator: true,
+                    tokens: vec![MessageToken::Text(
+                        "¡Se ve súper fluido y los nuevos estilos quedan brutales!".into(),
+                    )],
+                    raw_text: "¡Se ve súper fluido y los nuevos estilos quedan brutales!".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Kick,
+                    author_name: "KuroGG".into(),
+                    author_color: "#53FC18".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
+                    )],
+                    raw_text: "Por fin leer Kick y Twitch en la misma ventana sin abrir 3 navegadores".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: Some(ReplyTo {
+                        user: "ignx_live".into(),
+                        text: "Probando el multichat en Rust...".into(),
+                    }),
+                },
+                ChatMessage {
+                    platform: Platform::YouTube,
+                    author_name: "Carlos_99".into(),
+                    author_color: "#F97316".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "¡Toma un café para seguir programando en Rust!".into(),
+                    )],
+                    raw_text: "¡Toma un café para seguir programando en Rust!".into(),
+                    timestamp: now.clone(),
+                    is_donation: true,
+                    donation_text: Some("Super Chat €5.00".into()),
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "Mod_Vega".into(),
+                    author_color: "#22C55E".into(),
+                    is_owner: false,
+                    is_moderator: true,
+                    tokens: vec![MessageToken::Text(
+                        "Recordad que el repo es open source y con licencia MIT".into(),
+                    )],
+                    raw_text: "Recordad que el repo es open source y con licencia MIT".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Kick,
+                    author_name: "NovaStream".into(),
+                    author_color: "#EC4899".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: Vec::new(),
+                    raw_text: String::new(),
+                    timestamp: now.clone(),
+                    is_donation: true,
+                    donation_text: Some("ha regalado 5 suscripciones".into()),
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "Fer_Rust".into(),
+                    author_color: "#A78BFA".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "¿Cuánta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
+                    )],
+                    raw_text: "¿Cuánta RAM consume esto? Seguro que ni 40 MB comparado con Electron".into(),
+                    timestamp: now.clone(),
+                    is_donation: false,
+                    donation_text: None,
+                    reply_to: None,
+                },
+                ChatMessage {
+                    platform: Platform::Twitch,
+                    author_name: "SoraClips".into(),
+                    author_color: "#FACC15".into(),
+                    is_owner: false,
+                    is_moderator: false,
+                    tokens: vec![MessageToken::Text(
+                        "¡Y con reconexión automática y emotes 7TV/BTTV/FFZ, mis dieces!".into(),
+                    )],
+                    raw_text: "¡Y con reconexión automática y emotes 7TV/BTTV/FFZ, mis dieces!".into(),
+                    timestamp: now,
+                    is_donation: true,
+                    donation_text: Some("se ha resuscrito (6 meses) con Prime".into()),
+                    reply_to: None,
+                },
+            ],
+        };
+
+        self.total_messages_seen = samples.len();
+        self.messages = samples;
+    }
+}

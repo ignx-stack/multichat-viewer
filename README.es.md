@@ -19,22 +19,22 @@ Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los
 | Respuestas citadas | Sí | — | Sí |
 | Emotes nativos y emojis personalizados | Sí | Sí | Sí |
 | Emotes animados GIF y WebP | Sí | Sí | Sí |
-| Emotes 7TV / BTTV / FrankerFaceZ | Sí (globales + canal) | Globales | Globales + 7TV canal |
+| Emotes 7TV / BTTV / FrankerFaceZ | Sí (globales + canal) | Globales + 7TV/BTTV canal | Globales + 7TV canal |
 | URLs y handles soportados | `twitch.tv/canal` | `watch?v=…`, `youtu.be/…`, `@canal/live` | `kick.com/canal` (`#chatroom_id` opcional) |
 | Donaciones / Subs / Membresías | Bits, Subs, Resubs, Regalos | Super Chats, Super Stickers, Membresías | Subs, Resubs, Subs regaladas |
 | Reconexión automática con backoff | Sí | Sí | Sí |
 
 ## Características principales
 
-- **Feed unificado** con filtros por plataforma, filtro rápido de **Donaciones**, búsqueda en tiempo real por texto o usuario, resaltado de palabras clave, modo compacto y opción para ocultar comandos de bots (`!...`).
-- **OBS Browser Source Overlay Pro**: Activa el servidor local opcional (`http://127.0.0.1:8787/`) en Configuración con temas (`Neon`, `Minimal`, `Compact`, `Frutiger Aero`), tamaño de fuente, auto-desaparición (`fade`), badges/hora y botón **Probar** para previsualizar alertas al instante en OBS Studio. Consulta la guía paso a paso en [obs-overlay/README.es.md](obs-overlay/README.es.md).
+- **Feed unificado y pestaña de Eventos** con filtros por plataforma, filtro rápido de **Donaciones**, búsqueda en tiempo real por texto o usuario, resaltado de palabras clave, modo compacto, opción para ocultar comandos de bots (`!...`) y una pestaña dedicada de **Eventos** para donaciones, subs y mensajes destacados.
+- **OBS Browser Source Overlay Pro**: Activa el servidor local opcional (`http://127.0.0.1:8787/`) en Configuración con 6 estilos (`Neon`, `Minimal`, `Compact`, `Frutiger Aero`, `Aqua Night`, `Frosted Aurora`), tamaño de fuente, auto-desaparición (`fade`), alineación superior/inferior, filtros por plataforma o solo donaciones, badges/hora y botón **Probar** para previsualizar alertas al instante en OBS Studio. Consulta la guía paso a paso en [obs-overlay/README.es.md](obs-overlay/README.es.md).
 - **Perfiles de canales (Presets)**: Guarda grupos de streams con nombre y cambia entre ellos con un solo clic desde la barra lateral.
 - **Emotes animados**: Decodificación de emotes GIF y WebP (7TV, BTTV, Twitch, Kick) con límites estrictos de frames/memoria y opción para pausarlos.
 - **Menú contextual en usuarios** (clic derecho sobre el nombre) para copiar mensaje, copiar usuario, filtrar por usuario o silenciarlo.
 - **Pausa con contador de no leídos** para leer mensajes antiguos sin perder el ritmo (`Pausado (+N)`).
 - **Estadísticas de sesión y exportación**: total de mensajes, velocidad de chat (mensajes/min), usuarios únicos, donaciones/subs, barra de distribución por plataforma, top 5 usuarios más activos y exportación a `.txt` o `.json` con un clic.
 - **Estilos de diseño e idioma**: 7 estilos integrados — **Frutiger Aero**, **Aqua Night**, **Frosted Aurora** y los 4 temas clásicos (`Neon Violet`, `Midnight Slate`, `Cyber Emerald`, `High Contrast`) — con barra lateral plegable y cambio en vivo **English / Castellano**.
-- **Modo overlay y TTS**: ventana siempre encima, control de opacidad en Windows y lectura por voz (TTS) local con controles de velocidad, volumen y botón de parada inmediata.
+- **Modo overlay, alertas sonoras y TTS**: ventana siempre encima, control de opacidad en Windows, alertas sonoras integradas para donaciones y palabras destacadas (con volumen y cooldown) y lectura por voz (TTS) local con controles de velocidad, volumen y botón de parada inmediata.
 
 <details>
 <summary>Ver capturas de Studio Clásico, Selector de estilos y Estadísticas de sesión</summary>
@@ -63,7 +63,7 @@ Descarga el binario para tu sistema operativo junto a `SHA256SUMS.txt` desde [Re
 
 - **Windows (x64):** `MultiChat-Viewer-windows-x64.exe`
 - **Linux (x86_64):** `MultiChat-Viewer-linux-x64`
-- **macOS:** Compila desde el código fuente con `cargo build --release` (ver abajo).
+- **macOS (Apple Silicon):** `MultiChat-Viewer-macos-arm64`
 
 Para verificar el archivo en Windows (PowerShell):
 

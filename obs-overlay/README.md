@@ -18,10 +18,10 @@ Self-contained local **OBS Studio Browser Source** overlay built directly into M
 2. Scroll down to **OBS Browser Source overlay (local)** and check the box.
 3. Choose your preferred options:
    - **Port** (default `8787`)
-   - **Overlay style**: `Neon` (dark glass cards), `Minimal` (borderless shadow text), `Compact` (tight rows), or `Frutiger Aero` (glossy aqua glass cards)
+   - **Overlay style**: `Neon` (dark glass cards), `Minimal` (borderless shadow text), `Compact` (tight rows), `Frutiger Aero` (glossy aqua glass cards), `Aqua Night` (dark glossy aqua), or `Frosted Aurora` (dark aurora glassmorphism)
    - **Font size**: `12px`–`32px`
    - **Auto-fade**: hide old messages automatically after `N` seconds (`0` = keep visible)
-   - **Show badges** / **Show timestamps**
+   - **Show badges** / **Show timestamps** / **Align top** / **Donations only** / **Platform filter**
 4. Click **Copy URL**.
 
 ### 2. Add a Browser Source in OBS Studio
@@ -48,11 +48,14 @@ You can customize the URL directly in OBS Studio without changing app defaults:
 
 | Parameter | Values | Default | Description |
 | :--- | :--- | :---: | :--- |
-| `theme` | `neon`, `minimal`, `compact`, `frutiger_aero` | `neon` | Visual layout of chat rows |
+| `theme` | `neon`, `minimal`, `compact`, `frutiger_aero`, `aqua_night`, `frosted_aurora` | `neon` | Visual layout of chat rows |
 | `font` | `12`–`32` | `16` | Font size in pixels |
 | `fade` | `0`–`300` | `0` | Seconds before messages fade out (`0` = disabled) |
 | `badges` | `1` or `0` | `1` | Show or hide platform badges (`TW`, `YT`, `K`) |
 | `ts` | `1` or `0` | `0` | Show or hide `HH:MM` timestamps |
+| `align` | `bottom` or `top` | `bottom` | Anchor the chat feed to the bottom or top edge |
+| `donations` | `1` or `0` | `0` | Show only donations, Bits, Super Chats, and subscriptions |
+| `platform` | `twitch`, `youtube`, `kick` | *(all)* | Show messages from a single platform |
 
 ## Optional Custom CSS in OBS Studio
 

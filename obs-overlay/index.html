@@ -53,6 +53,10 @@
     flex-direction: column;
     gap: 6px;
   }
+  body.align-top #feed {
+    top: 12px;
+    bottom: auto;
+  }
   .row {
     position: relative;
     isolation: isolate;
@@ -150,6 +154,57 @@
     color: #ffffff;
     text-shadow: none;
   }
+  body.theme-aqua_night .row {
+    overflow: hidden;
+    background: linear-gradient(
+      180deg,
+      rgba(12, 34, 58, 0.90) 0%,
+      rgba(8, 24, 44, 0.92) 55%,
+      rgba(6, 18, 34, 0.94) 100%
+    );
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    border-left: 4px solid #38bdf8;
+    border-radius: 12px;
+    padding: 9px 13px;
+    color: #e0f2fe;
+    box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.32), 0 4px 16px rgba(2, 12, 27, 0.52);
+  }
+  body.theme-aqua_night .row::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 1px;
+    height: 46%;
+    border-radius: 10px 10px 0 0;
+    background: linear-gradient(180deg, rgba(186, 230, 253, 0.22) 0%, rgba(186, 230, 253, 0) 100%);
+    pointer-events: none;
+  }
+  body.theme-aqua_night .row.platform-twitch { border-left-color: #a78bfa; }
+  body.theme-aqua_night .row.platform-youtube { border-left-color: #f87171; }
+  body.theme-aqua_night .row.platform-kick { border-left-color: #4ade80; }
+  body.theme-frosted_aurora .row {
+    overflow: hidden;
+    background: linear-gradient(
+      135deg,
+      rgba(26, 22, 46, 0.84) 0%,
+      rgba(16, 24, 39, 0.86) 55%,
+      rgba(13, 35, 42, 0.84) 100%
+    );
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(167, 139, 250, 0.32);
+    border-left: 4px solid #a78bfa;
+    border-radius: 12px;
+    padding: 9px 13px;
+    color: #f3f4f6;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 18px rgba(10, 8, 22, 0.50);
+  }
+  body.theme-frosted_aurora .row.platform-twitch { border-left-color: #c084fc; }
+  body.theme-frosted_aurora .row.platform-youtube { border-left-color: #fb7185; }
+  body.theme-frosted_aurora .row.platform-kick { border-left-color: #34d399; }
   .row.fading {
     opacity: 0;
     transform: translateY(-4px);
@@ -244,16 +299,29 @@
   const fadeSecs = Math.min(300, Math.max(0, parseInt(params.get("fade") || "0", 10) || 0));
   const showBadges = params.get("badges") !== "0";
   const showTs = params.get("ts") === "1";
+  const alignTop = params.get("align") === "top";
+  const donationsOnly = params.get("donations") === "1";
+  const rawPlatform = (params.get("platform") || "").toLowerCase();
 
   document.documentElement.style.setProperty("--chat-font-size", fontPx + "px");
-  if (theme === "minimal" || theme === "compact" || theme === "frutiger_aero") {
+  if (
+    theme === "minimal" ||
+    theme === "compact" ||
+    theme === "frutiger_aero" ||
+    theme === "aqua_night" ||
+    theme === "frosted_aurora"
+  ) {
     document.body.classList.add("theme-" + theme);
+  }
+  if (alignTop) {
+    document.body.classList.add("align-top");
   }
   const isLightTheme = theme === "frutiger_aero";
 
   const feed = document.getElementById("feed");
   const MAX_ROWS = 35;
   const ALLOWED_PLATFORMS = new Set(["twitch", "youtube", "kick"]);
+  const platformFilter = ALLOWED_PLATFORMS.has(rawPlatform) ? rawPlatform : "";
   const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
   function readableAuthorColor(hex) {
@@ -274,6 +342,9 @@
   }
 
   function appendMessage(msg) {
+    if (donationsOnly && !msg.is_donation) return;
+    if (platformFilter && msg.platform !== platformFilter) return;
+
     const row = document.createElement("div");
     const platformClass = ALLOWED_PLATFORMS.has(msg.platform) ? msg.platform : "";
     row.className = "row"

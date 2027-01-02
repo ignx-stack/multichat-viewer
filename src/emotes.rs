@@ -324,6 +324,65 @@ impl EmoteStore {
         }
     }
 
+    pub async fn load_youtube_channel_emotes(&self, youtube_channel_id: &str, video_id: &str) {
+        if youtube_channel_id.len() < 12
+            || youtube_channel_id.len() > 64
+            || !youtube_channel_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            return;
+        }
+        if video_id.is_empty()
+            || video_id.len() > 64
+            || !video_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            return;
+        }
+
+        let client = api_client();
+        let mut map = HashMap::new();
+
+        // 7TV YouTube channel emotes
+        if let Some(data) = fetch_json_limited(
+            client,
+            &format!("https://7tv.io/v3/users/youtube/{youtube_channel_id}"),
+        )
+        .await
+        {
+            if let Some(emotes) = data.pointer("/emote_set/emotes").and_then(|e| e.as_array()) {
+                for emote in emotes {
+                    add_7tv_emote(emote, &mut map);
+                }
+            }
+        }
+
+        // BTTV YouTube channel emotes
+        if let Some(data) = fetch_json_limited(
+            client,
+            &format!("https://api.betterttv.net/3/cached/users/youtube/{youtube_channel_id}"),
+        )
+        .await
+        {
+            for key in ["channelEmotes", "sharedEmotes"] {
+                if let Some(emotes) = data.get(key).and_then(|e| e.as_array()) {
+                    for emote in emotes {
+                        add_bttv_emote(emote, &mut map);
+                    }
+                }
+            }
+        }
+
+        if !map.is_empty() {
+            let key = format!("youtube:{video_id}");
+            let mut inner = self.inner.write().await;
+            inner.channels.insert(key.clone(), map);
+            inner.rebuild_merged(&key);
+        }
+    }
+
     pub async fn get_emotes_for_channel(
         &self,
         channel_key: &str,

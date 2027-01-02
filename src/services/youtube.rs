@@ -210,6 +210,16 @@ pub async fn run(
             format!("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key={api_key}");
         let channel_key = format!("youtube:{video_id}");
 
+        if let Some(yt_channel_id) = extract_youtube_channel_id(&html) {
+            let emotes_clone = emotes.clone();
+            let vid = video_id.clone();
+            tokio::spawn(async move {
+                emotes_clone
+                    .load_youtube_channel_emotes(&yt_channel_id, &vid)
+                    .await;
+            });
+        }
+
         while let Some(cont_token) = continuation {
             if *cancel_rx.borrow() {
                 break;
@@ -344,6 +354,20 @@ fn extract_live_video_id_from_html(html: &str) -> Option<String> {
     let vid_re =
         VIDEO_ID_RE.get_or_init(|| Regex::new(r#""videoId":"([a-zA-Z0-9_-]{11})""#).unwrap());
     vid_re.captures(html).map(|c| c[1].to_string())
+}
+
+fn extract_youtube_channel_id(html: &str) -> Option<String> {
+    static EXT_CH_RE: OnceLock<Regex> = OnceLock::new();
+    static CH_RE: OnceLock<Regex> = OnceLock::new();
+
+    let ext_re = EXT_CH_RE
+        .get_or_init(|| Regex::new(r#""externalChannelId":"(UC[a-zA-Z0-9_-]{20,30})""#).unwrap());
+    if let Some(caps) = ext_re.captures(html) {
+        return Some(caps[1].to_string());
+    }
+    let ch_re =
+        CH_RE.get_or_init(|| Regex::new(r#""channelId":"(UC[a-zA-Z0-9_-]{20,30})""#).unwrap());
+    ch_re.captures(html).map(|c| c[1].to_string())
 }
 
 fn extract_live_chat_data(html: &str) -> Result<(Option<String>, String), String> {
@@ -764,5 +788,20 @@ mod tests {
         assert_eq!(clamp_yt_timeout_ms(Some(3500)), 3500);
         assert_eq!(clamp_yt_timeout_ms(Some(999_999)), MAX_YT_POLL_MS);
         assert_eq!(clamp_yt_timeout_ms(None), 5000);
+    }
+
+    #[test]
+    fn extracts_youtube_channel_id_from_html() {
+        let html_ext = r#"{"externalChannelId":"UC_x5XG1OV2P6uZZ5FSM9Ttw"}"#;
+        assert_eq!(
+            extract_youtube_channel_id(html_ext).as_deref(),
+            Some("UC_x5XG1OV2P6uZZ5FSM9Ttw")
+        );
+        let html_fallback = r#"{"channelId":"UCSJ4gkVC6NrvII8umztf0Ow"}"#;
+        assert_eq!(
+            extract_youtube_channel_id(html_fallback).as_deref(),
+            Some("UCSJ4gkVC6NrvII8umztf0Ow")
+        );
+        assert!(extract_youtube_channel_id(r#"{"channelId":"invalid"}"#).is_none());
     }
 }

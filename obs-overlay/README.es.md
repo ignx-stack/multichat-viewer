@@ -18,10 +18,10 @@ Overlay local de **Browser Source para OBS Studio** integrado directamente en Mu
 2. Baja hasta **Overlay OBS Browser Source (local)** y marca la casilla.
 3. Ajusta el estilo a tu gusto:
    - **Puerto** (por defecto `8787`)
-   - **Estilo overlay**: `Neon` (tarjetas oscuras translúcidas), `Minimal` (solo texto con sombra nítida), `Compact` (filas compactas) o `Frutiger Aero` (tarjetas de cristal aqua brillante)
+   - **Estilo overlay**: `Neon` (tarjetas oscuras translúcidas), `Minimal` (solo texto con sombra nítida), `Compact` (filas compactas), `Frutiger Aero` (cristal aqua brillante), `Aqua Night` (aqua glossy oscuro) o `Frosted Aurora` (glassmorphism oscuro)
    - **Tamaño de fuente**: `12px`–`32px`
    - **Desvanecer**: oculta mensajes antiguos automáticamente tras `N` segundos (`0` = permanentes)
-   - **Mostrar badges** / **Mostrar hora**
+   - **Mostrar badges** / **Mostrar hora** / **Alinear arriba** / **Solo donaciones** / **Filtro plataforma**
 4. Haz clic en **Copiar URL**.
 
 ### 2. Añadir el Browser Source en OBS Studio
@@ -48,11 +48,14 @@ También puedes editar los parámetros directamente en OBS sin cambiar los ajust
 
 | Parámetro | Valores | Por defecto | Descripción |
 | :--- | :--- | :---: | :--- |
-| `theme` | `neon`, `minimal`, `compact`, `frutiger_aero` | `neon` | Estilo visual de los mensajes |
+| `theme` | `neon`, `minimal`, `compact`, `frutiger_aero`, `aqua_night`, `frosted_aurora` | `neon` | Estilo visual de los mensajes |
 | `font` | `12`–`32` | `16` | Tamaño de fuente en píxeles |
 | `fade` | `0`–`300` | `0` | Segundos antes de ocultar cada mensaje (`0` = desactivado) |
 | `badges` | `1` o `0` | `1` | Mostrar u ocultar badges de plataforma (`TW`, `YT`, `K`) |
 | `ts` | `1` o `0` | `0` | Mostrar u ocultar la hora (`HH:MM`) |
+| `align` | `bottom` o `top` | `bottom` | Anclar el chat al borde inferior o superior |
+| `donations` | `1` o `0` | `0` | Mostrar solo donaciones, Bits, Super Chats y suscripciones |
+| `platform` | `twitch`, `youtube`, `kick` | *(todas)* | Filtrar mensajes de una sola plataforma |
 
 ## CSS personalizado opcional en OBS Studio
 

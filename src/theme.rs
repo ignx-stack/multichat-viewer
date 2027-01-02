@@ -1129,6 +1129,7 @@ pub fn draw_error_banner(ui: &mut egui::Ui, message: &str, s: ThemeSpec) {
 #[derive(Clone, Copy)]
 pub enum NavIcon {
     Chat,
+    Events,
     Stats,
     Settings,
     CollapseLeft,
@@ -1157,6 +1158,25 @@ pub fn paint_vector_icon(painter: &egui::Painter, rect: Rect, icon: NavIcon, col
                 ],
                 stroke,
             );
+        }
+        NavIcon::Events => {
+            // Crisp 4-point star / sparkle icon for donations, subs & highlights.
+            let outer = 6.2;
+            let inner = 2.0;
+            let pts = [
+                pos2(c.x, c.y - outer),
+                pos2(c.x + inner, c.y - inner),
+                pos2(c.x + outer, c.y),
+                pos2(c.x + inner, c.y + inner),
+                pos2(c.x, c.y + outer),
+                pos2(c.x - inner, c.y + inner),
+                pos2(c.x - outer, c.y),
+                pos2(c.x - inner, c.y - inner),
+            ];
+            for i in 0..pts.len() {
+                painter.line_segment([pts[i], pts[(i + 1) % pts.len()]], stroke);
+            }
+            painter.circle_filled(c, 1.4, color);
         }
         NavIcon::Stats => {
             let base_y = c.y + 5.5;

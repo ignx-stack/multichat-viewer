@@ -148,10 +148,21 @@ pub fn build_overlay_url(port: u16, settings: &AppSettings) -> String {
     } else {
         0
     };
-    format!(
+    let mut url = format!(
         "http://127.0.0.1:{port}/?theme={}&font={font}&fade={fade}&badges={badges}&ts={ts}",
         settings.obs_overlay_theme.as_str()
-    )
+    );
+    if settings.obs_overlay_align_top {
+        url.push_str("&align=top");
+    }
+    if settings.obs_overlay_donations_only {
+        url.push_str("&donations=1");
+    }
+    if let Some(platform) = settings.obs_overlay_platform {
+        url.push_str("&platform=");
+        url.push_str(platform.as_str());
+    }
+    url
 }
 
 fn overlay_csp_header() -> &'static str {
@@ -478,12 +489,28 @@ mod tests {
             ..Default::default()
         };
         assert!(build_overlay_url(8787, &aero).contains("theme=frutiger_aero"));
+
+        let filtered = AppSettings {
+            obs_overlay_theme: ObsOverlayTheme::AquaNight,
+            obs_overlay_align_top: true,
+            obs_overlay_donations_only: true,
+            obs_overlay_platform: Some(Platform::YouTube),
+            ..Default::default()
+        };
+        let filtered_url = build_overlay_url(8787, &filtered);
+        assert!(filtered_url.contains("theme=aqua_night"));
+        assert!(filtered_url.contains("&align=top"));
+        assert!(filtered_url.contains("&donations=1"));
+        assert!(filtered_url.contains("&platform=youtube"));
     }
 
     #[test]
     fn embeds_non_empty_overlay_html_and_strict_csp() {
         assert!(OVERLAY_HTML.contains("EventSource(\"/events\")"));
         assert!(OVERLAY_HTML.contains("theme-frutiger_aero"));
+        assert!(OVERLAY_HTML.contains("theme-aqua_night"));
+        assert!(OVERLAY_HTML.contains("theme-frosted_aurora"));
+        assert!(OVERLAY_HTML.contains("align-top"));
         assert!(!OVERLAY_HTML.contains("innerHTML"));
         assert!(OVERLAY_HTML.contains("property=\"og:title\""));
         assert!(OVERLAY_HTML.contains("property=\"og:image\""));

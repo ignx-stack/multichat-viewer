@@ -2,6 +2,7 @@ use crate::types::Language;
 
 pub struct Strings {
     pub nav_chat: &'static str,
+    pub nav_events: &'static str,
     pub nav_stats: &'static str,
     pub nav_settings: &'static str,
     pub status_live: &'static str,
@@ -101,10 +102,26 @@ pub struct Strings {
     pub status_disconnected: &'static str,
     pub status_error_prefix: &'static str,
     pub preset_save_disabled_hint: &'static str,
+    pub events_title: &'static str,
+    pub events_filter_all: &'static str,
+    pub events_filter_donations: &'static str,
+    pub events_filter_highlights: &'static str,
+    pub events_empty: &'static str,
+    pub events_highlight_tag: &'static str,
+    pub setting_sound_enable: &'static str,
+    pub setting_sound_donations: &'static str,
+    pub setting_sound_highlights: &'static str,
+    pub setting_sound_volume: &'static str,
+    pub setting_sound_cooldown: &'static str,
+    pub btn_sound_test: &'static str,
+    pub setting_obs_align_top: &'static str,
+    pub setting_obs_donations_only: &'static str,
+    pub setting_obs_platform: &'static str,
 }
 
 static EN: Strings = Strings {
     nav_chat: "Multistream Chat",
+    nav_events: "Events",
     nav_stats: "Statistics",
     nav_settings: "Settings",
     status_live: "Live",
@@ -204,10 +221,26 @@ static EN: Strings = Strings {
     status_disconnected: "Disconnected",
     status_error_prefix: "Error:",
     preset_save_disabled_hint: "Connect at least one stream and enter a name to save a preset.",
+    events_title: "Events & Highlights",
+    events_filter_all: "All",
+    events_filter_donations: "Donations / Subs",
+    events_filter_highlights: "Highlights",
+    events_empty: "No donations, subscriptions, or highlighted messages yet.",
+    events_highlight_tag: "HIGHLIGHT",
+    setting_sound_enable: "Enable sound alerts",
+    setting_sound_donations: "Donations / Subs",
+    setting_sound_highlights: "Highlighted keywords",
+    setting_sound_volume: "Alert volume:",
+    setting_sound_cooldown: "Cooldown (s):",
+    btn_sound_test: "Test sound",
+    setting_obs_align_top: "Align top",
+    setting_obs_donations_only: "Donations only",
+    setting_obs_platform: "Platform filter:",
 };
 
 static ES: Strings = Strings {
     nav_chat: "Multistream Chat",
+    nav_events: "Eventos",
     nav_stats: "Estadísticas",
     nav_settings: "Configuración",
     status_live: "En vivo",
@@ -311,6 +344,21 @@ static ES: Strings = Strings {
     status_error_prefix: "Error:",
     preset_save_disabled_hint:
         "Conecta al menos un stream y escribe un nombre para guardar el perfil.",
+    events_title: "Eventos y destacados",
+    events_filter_all: "Todos",
+    events_filter_donations: "Donaciones / Subs",
+    events_filter_highlights: "Destacados",
+    events_empty: "Todavía no hay donaciones, suscripciones ni mensajes destacados.",
+    events_highlight_tag: "DESTACADO",
+    setting_sound_enable: "Activar alertas sonoras",
+    setting_sound_donations: "Donaciones / Subs",
+    setting_sound_highlights: "Palabras destacadas",
+    setting_sound_volume: "Volumen de alerta:",
+    setting_sound_cooldown: "Cooldown (s):",
+    btn_sound_test: "Probar sonido",
+    setting_obs_align_top: "Alinear arriba",
+    setting_obs_donations_only: "Solo donaciones",
+    setting_obs_platform: "Filtro plataforma:",
 };
 
 pub fn strings(lang: Language) -> &'static Strings {

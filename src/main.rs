@@ -7,6 +7,7 @@ mod i18n;
 #[path = "../obs-overlay/server.rs"]
 mod obs_overlay;
 mod services;
+mod sound_worker;
 mod theme;
 mod tts_worker;
 mod types;

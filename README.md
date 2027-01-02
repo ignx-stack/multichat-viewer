@@ -19,22 +19,22 @@ Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **
 | Reply threads | Yes | — | Yes |
 | Native emotes & custom emojis | Yes | Yes | Yes |
 | Animated GIF & WebP emotes | Yes | Yes | Yes |
-| 7TV / BTTV / FrankerFaceZ emotes | Yes (global + channel) | Global | Global + 7TV channel |
+| 7TV / BTTV / FrankerFaceZ emotes | Yes (global + channel) | Global + 7TV/BTTV channel | Global + 7TV channel |
 | Channel URL / handle support | `twitch.tv/channel` | `watch?v=…`, `youtu.be/…`, `@handle/live` | `kick.com/channel` (`#chatroom_id` optional) |
 | Donations / Subs / Memberships | Bits, Subs, Resubs, Gifts | Super Chats, Super Stickers, Memberships | Subs, Resubs, Gifted Subs |
 | Auto-reconnect with backoff | Yes | Yes | Yes |
 
 ## Highlights
 
-- **Unified live feed** with per-platform filter pills, quick **Donations** filter, real-time text/author search, keyword highlighting, compact mode, and optional bot-command (`!...`) filtering.
-- **OBS Browser Source Overlay Pro**: Enable the local overlay server (`http://127.0.0.1:8787/`) in Settings with selectable themes (`Neon`, `Minimal`, `Compact`, `Frutiger Aero`), custom font size, auto-fade timer, badge/timestamp toggles, and a one-click **Test** alert button. See the step-by-step setup guide in [obs-overlay/README.md](obs-overlay/README.md).
+- **Unified live feed & Events tab** with per-platform filter pills, quick **Donations** filter, real-time text/author search, keyword highlighting, compact mode, optional bot-command (`!...`) filtering, and a dedicated **Events** tab for donations, subs, and highlighted messages.
+- **OBS Browser Source Overlay Pro**: Enable the local overlay server (`http://127.0.0.1:8787/`) in Settings with 6 selectable themes (`Neon`, `Minimal`, `Compact`, `Frutiger Aero`, `Aqua Night`, `Frosted Aurora`), custom font size, auto-fade timer, top/bottom alignment, platform & donations-only filters, badge/timestamp toggles, and a one-click **Test** alert button. See the step-by-step setup guide in [obs-overlay/README.md](obs-overlay/README.md).
 - **Channel presets**: Save named groups of streams and switch entire multistream lineups in one click from the sidebar.
 - **Animated emotes**: Decodes animated GIF and WebP emotes (7TV, BTTV, Twitch, Kick) with strict frame/memory caps and a toggle in Settings.
 - **Right-click user actions** on any author to copy the message, copy the username, filter by author, or mute the user permanently.
 - **Pause & unread counter** so you can read older messages while tracking incoming count (`Paused (+N)`).
 - **Session analytics & export**: Total messages, chat velocity (messages/min), unique chatters, donations/subs, platform distribution bar, top 5 active chatters, and one-click export to `.txt` or `.json`.
 - **Design Styles & Languages**: 7 built-in design styles — **Frutiger Aero**, **Aqua Night**, **Frosted Aurora**, plus the 4 classic studio themes (`Neon Violet`, `Midnight Slate`, `Cyber Emerald`, `High Contrast`) — with collapsible sidebar and instant **English / Castellano** UI switching.
-- **Streamer overlay & TTS**: Always-on-Top window pin, Windows per-window opacity slider, and local Text-to-Speech with speed, volume, and instant stop/clear controls.
+- **Streamer overlay, Sound Alerts & TTS**: Always-on-Top window pin, Windows per-window opacity slider, built-in sound alert chimes for donations and highlighted keywords (with volume and cooldown controls), and local Text-to-Speech with speed, volume, and instant stop/clear controls.
 
 <details>
 <summary>View Classic Dark, Design Style Picker & Session Statistics screenshots</summary>
@@ -63,7 +63,7 @@ Grab the binary for your OS along with `SHA256SUMS.txt` from [Releases](https://
 
 - **Windows (x64):** `MultiChat-Viewer-windows-x64.exe`
 - **Linux (x86_64):** `MultiChat-Viewer-linux-x64`
-- **macOS:** Build from source with `cargo build --release` (see below).
+- **macOS (Apple Silicon):** `MultiChat-Viewer-macos-arm64`
 
 To verify the checksum on Windows (PowerShell):
 

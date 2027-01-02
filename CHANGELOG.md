@@ -2,6 +2,19 @@
 
 All notable changes to **MultiChat Viewer** are documented in this file.
 
+## [0.5.0] - 2027-01-02
+
+### Added
+- **Events & Highlights tab (`src/app/events.rs`)**: Added a dedicated sidebar view with live counter and category filters (`All`, `Donations / Subs`, `Highlights`) showing donations, subscriptions, and keyword-highlighted messages newest-first with right-click context actions.
+- **Configurable sound alerts (`src/sound_worker.rs`)**: Added a zero-dependency pure-Rust PCM WAV chime worker with distinct tones for donations/subs and highlighted keywords, volume slider, cooldown (`0–60s`), separate toggles, and a **Test sound** button in Settings.
+- **OBS Overlay v2 (`obs-overlay/index.html`, `obs-overlay/server.rs`)**: Added `Aqua Night` and `Frosted Aurora` overlay themes, top/bottom alignment (`?align=top`), donations-only filter (`?donations=1`), and single-platform filter (`?platform=twitch|youtube|kick`), all wired into Settings and the URL builder.
+- **YouTube channel emotes (`src/emotes.rs`, `src/services/youtube.rs`)**: Extracted YouTube `channelId` from live chat HTML to load per-channel **7TV** and **BTTV** emotes automatically.
+- **macOS CI & Release builds (`.github/workflows/ci.yml`, `.github/workflows/release.yml`)**: Added `macos-latest` (`MultiChat-Viewer-macos-arm64`) to CI checks and GitHub Release artifacts.
+
+### Changed
+- **Modularized `src/app/`**: Split the 3,630-line `src/app.rs` into focused submodules (`mod.rs`, `chat.rs`, `events.rs`, `stats.rs`, `modals.rs`, `demo.rs`, `widgets.rs`, `config.rs`) with added config-clamping regression tests.
+- **Updated dependencies (`Cargo.lock`)**: Updated semver-compatible crates (`tokio 1.55`, `jiff 1.2`, `serde_json`, `uuid`, `flate2`, etc.) while preserving 0 RustSec advisories.
+
 ## [0.4.1] - 2026-12-30
 
 ### Changed

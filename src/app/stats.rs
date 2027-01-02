@@ -172,7 +172,9 @@ impl MultiChatApp {
                 let tw_count = self.platform_msg_count(Platform::Twitch);
                 let yt_count = self.platform_msg_count(Platform::YouTube);
                 let kick_count = self.platform_msg_count(Platform::Kick);
-                let buffered_total = (tw_count + yt_count + kick_count).max(1) as f32;
+                let tt_count = self.platform_msg_count(Platform::TikTok);
+                let total_buffered = tw_count + yt_count + kick_count + tt_count;
+                let buffered_total = total_buffered.max(1) as f32;
 
                 let dist_resp = egui::Frame::none()
                     .fill(s.bg_card)
@@ -197,12 +199,13 @@ impl MultiChatApp {
                         let painter = ui.painter();
                         painter.rect_filled(rect, Rounding::same(5.0), s.bg_input);
 
-                        if tw_count + yt_count + kick_count > 0 {
+                        if total_buffered > 0 {
                             let mut cursor_x = rect.min.x;
                             for (platform, count) in [
                                 (Platform::Twitch, tw_count),
                                 (Platform::YouTube, yt_count),
                                 (Platform::Kick, kick_count),
+                                (Platform::TikTok, tt_count),
                             ] {
                                 if count == 0 {
                                     continue;
@@ -232,8 +235,9 @@ impl MultiChatApp {
                                 ("Twitch", Platform::Twitch, tw_count),
                                 ("YouTube", Platform::YouTube, yt_count),
                                 ("Kick", Platform::Kick, kick_count),
+                                ("TikTok", Platform::TikTok, tt_count),
                             ] {
-                                let pct = if tw_count + yt_count + kick_count == 0 {
+                                let pct = if total_buffered == 0 {
                                     0.0
                                 } else {
                                     (count as f32 / buffered_total) * 100.0

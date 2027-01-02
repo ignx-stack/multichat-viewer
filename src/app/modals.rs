@@ -982,6 +982,7 @@ impl MultiChatApp {
                                                 (Some(Platform::Twitch), "Twitch"),
                                                 (Some(Platform::YouTube), "YouTube"),
                                                 (Some(Platform::Kick), "Kick"),
+                                                (Some(Platform::TikTok), "TikTok"),
                                             ] {
                                                 if styled_secondary_button(
                                                     ui,

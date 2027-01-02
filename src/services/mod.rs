@@ -1,4 +1,5 @@
 pub mod kick;
+pub mod tiktok;
 pub mod twitch;
 pub mod youtube;
 
@@ -48,6 +49,7 @@ pub fn spawn_service(
             Platform::Twitch => twitch::run(channel, stream_id, tx, cancel_rx, ctx, emotes).await,
             Platform::Kick => kick::run(channel, stream_id, tx, cancel_rx, ctx, emotes).await,
             Platform::YouTube => youtube::run(channel, stream_id, tx, cancel_rx, ctx, emotes).await,
+            Platform::TikTok => tiktok::run(channel, stream_id, tx, cancel_rx, ctx, emotes).await,
         }
     });
 

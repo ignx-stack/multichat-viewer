@@ -986,6 +986,7 @@ pub fn draw_platform_badge(ui: &mut egui::Ui, platform: Platform, size: f32, s: 
             Platform::Twitch => Color32::from_rgb(0x7C, 0x3A, 0xED),
             Platform::YouTube => Color32::from_rgb(0xDC, 0x26, 0x26),
             Platform::Kick => Color32::from_rgb(0x15, 0x80, 0x3D),
+            Platform::TikTok => Color32::from_rgb(0xBE, 0x12, 0x3C),
         };
         let galley = ui
             .painter()
@@ -1028,6 +1029,7 @@ pub fn draw_platform_badge(ui: &mut egui::Ui, platform: Platform, size: f32, s: 
         Platform::Twitch => Color32::from_rgb(0xC4, 0xB5, 0xFD),
         Platform::YouTube => Color32::from_rgb(0xFC, 0xA5, 0xA5),
         Platform::Kick => Color32::from_rgb(0x86, 0xEF, 0xAC),
+        Platform::TikTok => Color32::from_rgb(0xFD, 0xA4, 0xAF),
     };
     let bg = Color32::from_rgba_unmultiplied(p_col.r(), p_col.g(), p_col.b(), 46);
     let galley = ui.painter().layout_no_wrap(label.to_string(), font_id, fg);

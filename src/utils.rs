@@ -38,6 +38,7 @@ pub fn platform_color(platform: Platform) -> Color32 {
         Platform::Twitch => Color32::from_rgb(0x91, 0x46, 0xFF),
         Platform::YouTube => Color32::from_rgb(0xEF, 0x44, 0x44),
         Platform::Kick => Color32::from_rgb(0x53, 0xFC, 0x18),
+        Platform::TikTok => Color32::from_rgb(0xFE, 0x2C, 0x55),
     }
 }
 
@@ -168,6 +169,12 @@ pub fn parse_stream_url(input: &str) -> Option<ParsedStream> {
             channel: ch,
         });
     }
+    if let Some(ch) = extract_tiktok_channel(input) {
+        return Some(ParsedStream {
+            platform: Platform::TikTok,
+            channel: ch,
+        });
+    }
     if let Some(ch) = extract_twitch_plain(input) {
         return Some(ParsedStream {
             platform: Platform::Twitch,
@@ -273,6 +280,20 @@ fn extract_kick_channel(input: &str) -> Option<String> {
     }
 }
 
+fn extract_tiktok_channel(input: &str) -> Option<String> {
+    static URL_RE: OnceLock<Regex> = OnceLock::new();
+
+    let trimmed = input.trim();
+    let url_re = URL_RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^(?:https?://)?(?:www\.|m\.)?tiktok\.com/@([a-zA-Z0-9._]{2,32})(?:/live)?(?:/|$|\?)",
+        )
+        .unwrap()
+    });
+    let caps = url_re.captures(trimmed)?;
+    Some(caps[1].to_lowercase())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,6 +335,14 @@ mod tests {
         let kick_query = parse_stream_url("https://kick.com/kodd?chatroom=4918022").unwrap();
         assert_eq!(kick_query.platform, Platform::Kick);
         assert_eq!(kick_query.channel, "kodd#4918022");
+
+        let tt = parse_stream_url("https://www.tiktok.com/@streamer_es/live").unwrap();
+        assert_eq!(tt.platform, Platform::TikTok);
+        assert_eq!(tt.channel, "streamer_es");
+
+        let tt_root = parse_stream_url("tiktok.com/@User.Name").unwrap();
+        assert_eq!(tt_root.platform, Platform::TikTok);
+        assert_eq!(tt_root.channel, "user.name");
 
         assert!(parse_stream_url("https://twitch.tv/directory").is_none());
         assert!(parse_stream_url("not a valid url!").is_none());

@@ -2,6 +2,15 @@
 
 All notable changes to **MultiChat Viewer** are documented in this file.
 
+## [0.6.0] - 2027-01-02
+
+### Added
+- **TikTok Live support (`src/services/tiktok.rs`)**: Added login-free TikTok Live chat and gift reading (`tiktok.com/@user/live`) with `HOST`/`MOD` badges, combo gift deduplication, automatic `ttwid` + SSR profile fallback when `api-live/user/room` returns `HTTP 403`, and full integration across header counters, filter pills, Statistics, Events, and the OBS Overlay (`?platform=tiktok`).
+
+### Changed
+- **Updated app icon (`assets/icon.png`, `assets/icon.ico`, `build.rs`)**: Redesigned the icon to showcase all 4 login-free platforms (**YouTube**, **Twitch**, **Kick**, and **TikTok Live**) and added `cargo:rerun-if-changed=assets/icon.ico` in `build.rs` so Windows icon resource updates are never stale.
+- **Linux CI/Release dependencies**: Added `libssl-dev` for `native-tls` compatibility on Ubuntu runners and documented all 4 zero-login platforms in `README.md` / `README.es.md` and `obs-overlay/README.{md,es.md}`.
+
 ## [0.5.0] - 2027-01-02
 
 ### Added

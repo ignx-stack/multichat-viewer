@@ -7,22 +7,22 @@
 
 [English](README.md) | Castellano
 
-Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los chats en directo de **Twitch**, **YouTube** y **Kick** en una sola ventana, sin iniciar sesión ni configurar claves OAuth.
+Aplicación de escritorio ligera escrita en Rust (`eframe`/`egui`) para leer los chats en directo de **Twitch**, **YouTube**, **Kick** y **TikTok Live** en una sola ventana, sin iniciar sesión ni configurar claves OAuth.
 
 ![MultiChat Viewer — Chat en vivo (Frutiger Aero)](assets/screenshot-es.png)
 
 ## Soporte por plataforma
 
-| Función | Twitch | YouTube Live | Kick |
-| :--- | :---: | :---: | :---: |
-| Chat en vivo e insignias (`HOST`, `MOD`) | Sí | Sí | Sí |
-| Respuestas citadas | Sí | — | Sí |
-| Emotes nativos y emojis personalizados | Sí | Sí | Sí |
-| Emotes animados GIF y WebP | Sí | Sí | Sí |
-| Emotes 7TV / BTTV / FrankerFaceZ | Sí (globales + canal) | Globales + 7TV/BTTV canal | Globales + 7TV canal |
-| URLs y handles soportados | `twitch.tv/canal` | `watch?v=…`, `youtu.be/…`, `@canal/live` | `kick.com/canal` (`#chatroom_id` opcional) |
-| Donaciones / Subs / Membresías | Bits, Subs, Resubs, Regalos | Super Chats, Super Stickers, Membresías | Subs, Resubs, Subs regaladas |
-| Reconexión automática con backoff | Sí | Sí | Sí |
+| Función | Twitch | YouTube Live | Kick | TikTok Live |
+| :--- | :---: | :---: | :---: | :---: |
+| Chat en vivo e insignias (`HOST`, `MOD`) | Sí | Sí | Sí | Sí |
+| Respuestas citadas | Sí | — | Sí | — |
+| Emotes nativos y emojis personalizados | Sí | Sí | Sí | Globales |
+| Emotes animados GIF y WebP | Sí | Sí | Sí | Sí |
+| Emotes 7TV / BTTV / FrankerFaceZ | Sí (globales + canal) | Globales + 7TV/BTTV canal | Globales + 7TV canal | Globales |
+| URLs y handles soportados | `twitch.tv/canal` | `watch?v=…`, `youtu.be/…`, `@canal/live` | `kick.com/canal` (`#chatroom_id` opcional) | `tiktok.com/@usuario/live` |
+| Donaciones / Subs / Regalos | Bits, Subs, Resubs, Regalos | Super Chats, Super Stickers, Membresías | Subs, Resubs, Subs regaladas | Regalos (combos agrupados) |
+| Reconexión automática con backoff | Sí | Sí | Sí | Sí |
 
 ## Características principales
 

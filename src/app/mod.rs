@@ -1002,7 +1002,7 @@ impl eframe::App for MultiChatApp {
                             );
                         });
                         ui.label(
-                            RichText::new("Twitch · YouTube · Kick")
+                            RichText::new("Twitch · YouTube · Kick · TikTok")
                                 .color(s.text_muted)
                                 .size(11.5),
                         );
@@ -1031,8 +1031,21 @@ impl eframe::App for MultiChatApp {
                         if show_header_counters {
                             ui.add_space(6.0);
 
-                            for platform in [Platform::Kick, Platform::YouTube, Platform::Twitch] {
+                            for platform in [
+                                Platform::TikTok,
+                                Platform::Kick,
+                                Platform::YouTube,
+                                Platform::Twitch,
+                            ] {
                                 let count = self.platform_msg_count(platform);
+                                // Keep header uncluttered: always show TW/YT/K, show TT when active or with messages.
+                                if platform == Platform::TikTok
+                                    && count == 0
+                                    && !self.streams.iter().any(|st| st.platform == platform)
+                                    && self.platform_filter != Some(platform)
+                                {
+                                    continue;
+                                }
                                 let p_col = platform_color(platform);
                                 let is_selected = self.platform_filter == Some(platform);
                                 let label = format!("{}  {}", platform.short_label(), count);
@@ -1218,7 +1231,12 @@ impl eframe::App for MultiChatApp {
                             self.platform_filter = None;
                         }
 
-                        for platform in [Platform::Twitch, Platform::YouTube, Platform::Kick] {
+                        for platform in [
+                            Platform::Twitch,
+                            Platform::YouTube,
+                            Platform::Kick,
+                            Platform::TikTok,
+                        ] {
                             let selected = self.platform_filter == Some(platform);
                             let p_col = platform_color(platform);
                             if styled_secondary_button(

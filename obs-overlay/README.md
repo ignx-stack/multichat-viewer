@@ -55,7 +55,7 @@ You can customize the URL directly in OBS Studio without changing app defaults:
 | `ts` | `1` or `0` | `0` | Show or hide `HH:MM` timestamps |
 | `align` | `bottom` or `top` | `bottom` | Anchor the chat feed to the bottom or top edge |
 | `donations` | `1` or `0` | `0` | Show only donations, Bits, Super Chats, and subscriptions |
-| `platform` | `twitch`, `youtube`, `kick` | *(all)* | Show messages from a single platform |
+| `platform` | `twitch`, `youtube`, `kick`, `tiktok` | *(all)* | Show messages from a single platform |
 
 ## Optional Custom CSS in OBS Studio
 

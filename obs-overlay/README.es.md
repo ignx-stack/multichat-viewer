@@ -55,7 +55,7 @@ También puedes editar los parámetros directamente en OBS sin cambiar los ajust
 | `ts` | `1` o `0` | `0` | Mostrar u ocultar la hora (`HH:MM`) |
 | `align` | `bottom` o `top` | `bottom` | Anclar el chat al borde inferior o superior |
 | `donations` | `1` o `0` | `0` | Mostrar solo donaciones, Bits, Super Chats y suscripciones |
-| `platform` | `twitch`, `youtube`, `kick` | *(todas)* | Filtrar mensajes de una sola plataforma |
+| `platform` | `twitch`, `youtube`, `kick`, `tiktok` | *(todas)* | Filtrar mensajes de una sola plataforma |
 
 ## CSS personalizado opcional en OBS Studio
 

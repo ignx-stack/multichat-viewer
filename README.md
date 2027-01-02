@@ -7,22 +7,22 @@
 
 English | [Castellano](README.es.md)
 
-Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **YouTube**, and **Kick** live chats in a single window—no login or OAuth keys required.
+Lightweight desktop app written in Rust (`eframe`/`egui`) to read **Twitch**, **YouTube**, **Kick**, and **TikTok Live** chats in a single window—no login or OAuth keys required.
 
 ![MultiChat Viewer — Live Chat (Frutiger Aero)](assets/screenshot-en.png)
 
 ## Platform Support
 
-| Feature | Twitch | YouTube Live | Kick |
-| :--- | :---: | :---: | :---: |
-| Live chat & badges (`HOST`, `MOD`) | Yes | Yes | Yes |
-| Reply threads | Yes | — | Yes |
-| Native emotes & custom emojis | Yes | Yes | Yes |
-| Animated GIF & WebP emotes | Yes | Yes | Yes |
-| 7TV / BTTV / FrankerFaceZ emotes | Yes (global + channel) | Global + 7TV/BTTV channel | Global + 7TV channel |
-| Channel URL / handle support | `twitch.tv/channel` | `watch?v=…`, `youtu.be/…`, `@handle/live` | `kick.com/channel` (`#chatroom_id` optional) |
-| Donations / Subs / Memberships | Bits, Subs, Resubs, Gifts | Super Chats, Super Stickers, Memberships | Subs, Resubs, Gifted Subs |
-| Auto-reconnect with backoff | Yes | Yes | Yes |
+| Feature | Twitch | YouTube Live | Kick | TikTok Live |
+| :--- | :---: | :---: | :---: | :---: |
+| Live chat & badges (`HOST`, `MOD`) | Yes | Yes | Yes | Yes |
+| Reply threads | Yes | — | Yes | — |
+| Native emotes & custom emojis | Yes | Yes | Yes | Global |
+| Animated GIF & WebP emotes | Yes | Yes | Yes | Yes |
+| 7TV / BTTV / FrankerFaceZ emotes | Yes (global + channel) | Global + 7TV/BTTV channel | Global + 7TV channel | Global |
+| Channel URL / handle support | `twitch.tv/channel` | `watch?v=…`, `youtu.be/…`, `@handle/live` | `kick.com/channel` (`#chatroom_id` optional) | `tiktok.com/@user/live` |
+| Donations / Subs / Gifts | Bits, Subs, Resubs, Gifts | Super Chats, Super Stickers, Memberships | Subs, Resubs, Gifted Subs | Gifts (combos deduplicated) |
+| Auto-reconnect with backoff | Yes | Yes | Yes | Yes |
 
 ## Highlights
 

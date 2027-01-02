@@ -20,6 +20,7 @@
     --platform-twitch: #9146ff;
     --platform-youtube: #ef4444;
     --platform-kick: #53fc18;
+    --platform-tiktok: #fe2c55;
     --warning: #f59e0b;
     --shadow-neutral: rgba(11, 12, 16, 0.45);
   }
@@ -80,6 +81,7 @@
   .row.platform-twitch { border-left-color: var(--platform-twitch); }
   .row.platform-youtube { border-left-color: var(--platform-youtube); }
   .row.platform-kick { border-left-color: var(--platform-kick); }
+  .row.platform-tiktok { border-left-color: var(--platform-tiktok); }
   body.theme-minimal .row {
     background: transparent;
     border: none;
@@ -132,6 +134,7 @@
   body.theme-frutiger_aero .row.platform-twitch { border-left-color: #7c3aed; }
   body.theme-frutiger_aero .row.platform-youtube { border-left-color: #dc2626; }
   body.theme-frutiger_aero .row.platform-kick { border-left-color: #15803d; }
+  body.theme-frutiger_aero .row.platform-tiktok { border-left-color: #be123c; }
   body.theme-frutiger_aero .row.donation {
     background: linear-gradient(
       180deg,
@@ -147,6 +150,7 @@
   body.theme-frutiger_aero .badge.twitch { background: linear-gradient(180deg, #7c3aed 0%, #6d28d9 55%, #5b21b6 100%); border-color: #4c1d95; color: #ffffff; text-shadow: none; }
   body.theme-frutiger_aero .badge.youtube { background: linear-gradient(180deg, #dc2626 0%, #c81e1e 55%, #b91c1c 100%); border-color: #991b1b; color: #ffffff; text-shadow: none; }
   body.theme-frutiger_aero .badge.kick { background: linear-gradient(180deg, #15803d 0%, #166534 100%); border-color: #14532d; color: #ffffff; text-shadow: none; }
+  body.theme-frutiger_aero .badge.tiktok { background: linear-gradient(180deg, #e11d48 0%, #be123c 100%); border-color: #9f1239; color: #ffffff; text-shadow: none; }
   body.theme-frutiger_aero .role.host { background: #b45309; color: #ffffff; text-shadow: none; }
   body.theme-frutiger_aero .role.mod { background: #15803d; color: #ffffff; text-shadow: none; }
   body.theme-frutiger_aero .donation-note {
@@ -243,6 +247,7 @@
   .badge.twitch { background: rgba(145, 70, 255, 0.24); border-color: rgba(145, 70, 255, 0.55); color: #ddd6fe; }
   .badge.youtube { background: rgba(239, 68, 68, 0.24); border-color: rgba(239, 68, 68, 0.55); color: #fecaca; }
   .badge.kick { background: rgba(83, 252, 24, 0.18); border-color: rgba(83, 252, 24, 0.5); color: #bbf7d0; }
+  .badge.tiktok { background: rgba(254, 44, 85, 0.24); border-color: rgba(254, 44, 85, 0.55); color: #fecdd3; }
   .role {
     display: inline-block;
     font-size: max(11px, 0.70em);
@@ -320,7 +325,7 @@
 
   const feed = document.getElementById("feed");
   const MAX_ROWS = 35;
-  const ALLOWED_PLATFORMS = new Set(["twitch", "youtube", "kick"]);
+  const ALLOWED_PLATFORMS = new Set(["twitch", "youtube", "kick", "tiktok"]);
   const platformFilter = ALLOWED_PLATFORMS.has(rawPlatform) ? rawPlatform : "";
   const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 

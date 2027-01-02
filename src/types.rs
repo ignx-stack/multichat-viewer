@@ -8,6 +8,7 @@ pub enum Platform {
     Twitch,
     YouTube,
     Kick,
+    TikTok,
 }
 
 impl Platform {
@@ -16,6 +17,7 @@ impl Platform {
             Platform::Twitch => "twitch",
             Platform::YouTube => "youtube",
             Platform::Kick => "kick",
+            Platform::TikTok => "tiktok",
         }
     }
 
@@ -24,6 +26,7 @@ impl Platform {
             Platform::Twitch => "TW",
             Platform::YouTube => "YT",
             Platform::Kick => "K",
+            Platform::TikTok => "TT",
         }
     }
 }

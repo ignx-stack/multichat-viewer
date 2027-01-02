@@ -516,7 +516,7 @@ pub fn tokenize_message(
     match platform {
         Platform::Twitch => tokenize_twitch_message(text, emote_map, twitch_emotes_tag),
         Platform::Kick => tokenize_kick_message(text, emote_map),
-        Platform::YouTube => tokenize_text_with_emotes(text, emote_map),
+        Platform::YouTube | Platform::TikTok => tokenize_text_with_emotes(text, emote_map),
     }
 }
 

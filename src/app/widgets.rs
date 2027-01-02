@@ -179,6 +179,7 @@ pub(super) fn looks_like_stream_url(input: &str) -> bool {
         || lower.contains("youtube.com/")
         || lower.contains("youtu.be/")
         || lower.contains("kick.com/")
+        || lower.contains("tiktok.com/")
 }
 
 pub(super) fn truncate_inline_error(msg: &str, max_chars: usize) -> String {
